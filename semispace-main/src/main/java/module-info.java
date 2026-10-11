@@ -2,6 +2,7 @@ module org.semispace {
     requires static java.desktop;
 
     requires org.slf4j;
+    requires tools.jackson.core;
     requires tools.jackson.databind;
     requires transitive tools.jackson.dataformat.xml;
 
