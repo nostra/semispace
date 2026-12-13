@@ -4,7 +4,7 @@ module org.semispace {
     requires org.slf4j;
     requires tools.jackson.core;
     requires tools.jackson.databind;
-    requires transitive tools.jackson.dataformat.xml;
+    requires static tools.jackson.dataformat.xml;
 
     // --- exports: everything reachable from a public signature -------------
     exports org.semispace;
