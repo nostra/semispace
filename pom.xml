@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/maven-v4_0_0.xsd">
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/maven-v4_0_0.xsd">
     <modelVersion>4.0.0</modelVersion>
     <groupId>org.semispace</groupId>
     <artifactId>semispace</artifactId>
@@ -58,6 +59,7 @@
 
         <project.reporting.outputEncoding>UTF-8</project.reporting.outputEncoding>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+        <project.build.outputTimestamp>${maven.build.timestamp}</project.build.outputTimestamp>
         <file.encoding>UTF-8</file.encoding>
 
         <jacoco-maven-plugin.version>0.8.16</jacoco-maven-plugin.version>
@@ -279,9 +281,9 @@
                                 <requireMavenVersion>
                                     <version>${enforce.maven.version}</version>
                                 </requireMavenVersion>
-                                <dependencyConvergence />
+                                <dependencyConvergence/>
                                 <requireJavaVersion>
-                                <version>${java.compiler.version}</version>
+                                    <version>${java.compiler.version}</version>
                                 </requireJavaVersion>
                             </rules>
                         </configuration>
@@ -408,6 +410,17 @@
                     <author>true</author>
                     <keywords>true</keywords>
                 </configuration>
+                <reportSets>
+                    <!-- test-aggregate is left out: with module-info.java it runs javadoc with
+                         module-source-path and fails with "No source files for package org.semispace" -->
+                    <reportSet>
+                        <reports>
+                            <report>javadoc</report>
+                            <report>test-javadoc</report>
+                            <report>aggregate</report>
+                        </reports>
+                    </reportSet>
+                </reportSets>
             </plugin>
 
             <plugin>
@@ -470,7 +483,9 @@
                             <execution>
                                 <id>attach-javadocs</id>
                                 <phase>package</phase>
-                                <goals><goal>jar</goal></goals>
+                                <goals>
+                                    <goal>jar</goal>
+                                </goals>
                             </execution>
                         </executions>
                     </plugin>
@@ -483,7 +498,9 @@
                             <execution>
                                 <id>sign-artifacts</id>
                                 <phase>verify</phase>
-                                <goals><goal>sign</goal></goals>
+                                <goals>
+                                    <goal>sign</goal>
+                                </goals>
                                 <configuration>
                                     <!-- Non-interactive: passphrase from $MAVEN_GPG_PASSPHRASE -->
                                     <useAgent>false</useAgent>
