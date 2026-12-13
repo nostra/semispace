@@ -1,3 +1,4 @@
+module:org.semispace
 org.semispace
 org.semispace.actor
 org.semispace.admin
