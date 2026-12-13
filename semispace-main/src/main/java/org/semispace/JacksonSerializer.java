@@ -33,7 +33,7 @@ import tools.jackson.dataformat.xml.XmlMapper;
 public class JacksonSerializer implements SemiSpaceSerializer {
     private final ObjectMapper mapper;
 
-    public static final JacksonSerializer jacksonSerializerFactory( boolean json) {
+    public static JacksonSerializer jacksonSerializerFactory(boolean json) {
         if ( json ) {
             return new JacksonSerializer(JsonMapper.builder()
                     .disable(SerializationFeature.FAIL_ON_EMPTY_BEANS)
@@ -44,14 +44,25 @@ public class JacksonSerializer implements SemiSpaceSerializer {
                     )
                     .build());
         } else {
-            return new JacksonSerializer(XmlMapper.builder()
+            return new JacksonSerializer(XmlMapperFactory.create());
+        }
+    }
+
+    /**
+     * Isolates all references to the optional jackson-dataformat-xml dependency. Keeping them in a
+     * separate class means the bytecode verifier of JacksonSerializer never needs to load XmlMapper,
+     * so JSON serialization works when jackson-dataformat-xml is absent from the classpath.
+     */
+    private static final class XmlMapperFactory {
+        static ObjectMapper create() {
+            return XmlMapper.builder()
                     .disable(SerializationFeature.FAIL_ON_EMPTY_BEANS)
                     .enable(INCLUDE_SOURCE_IN_LOCATION)
                     .activateDefaultTyping(
                             BasicPolymorphicTypeValidator.builder().build(),
                             DefaultTyping.JAVA_LANG_OBJECT
                     )
-                    .build());
+                    .build();
         }
     }
 
@@ -82,7 +93,7 @@ public class JacksonSerializer implements SemiSpaceSerializer {
 
         try {
             JacksonObject holder = mapper.readValue( xml, JacksonObject.class);
-            Class type = Class.forName(holder.className);
+            Class<?> type = Class.forName(holder.className);
             return mapper.readValue(holder.payload, type);
         } catch (JacksonException e) {
             throw new SemiSpaceObjectException("Jackson could not process json", e);
