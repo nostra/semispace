@@ -10,7 +10,7 @@
 ~~ http://maven.apache.org/guides/mini/guide-snippet-macro.html
 ~~~~~~~~~~~~~~~~~~~~
 
-  SemiSpace is a light weight Open Source interpretation of
+  SemiSpace is a lightweight Open Source interpretation of
   {{{http://www.wikipedia.org/wiki/tuple_space}Tuple Space / Object Space}} 
   based on ideas from 
   http://www.jini.org/wiki/JavaSpaces_Specification (now defunct), see also
@@ -34,15 +34,11 @@ SemiSpace offers
  
  * is <<non-intrusive>>: You do not need to change existing code
 
- * easy to <<configure>>: {{{http://www.springframework.org}Spring}}-based configuration
-
  * has very <<few dependencies>>: Basically just {{{semispace-main/dependencies.html}Jackson and logging}}
-
- * easy to <<integrate>> into your J2EE or stand alone applications: You should easily be able to slip it into your standard J2EE stack
 
  * supports <<generics>> for ease of usage
 
- * <<does not need Jini>> installed ... as SemiSpace do not use Jini.
+ * <<does not need Jini>> installed ... as SemiSpace does not use Jini.
  
  * uses <<getters>> in addition to public fields: In difference to the JavaSpaces specification 
 

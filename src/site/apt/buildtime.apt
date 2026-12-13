@@ -94,7 +94,7 @@ With Chris' changes:
 *------+-----+
 
 *------+-----+
-|| 1.2.1-SNAPSHOT || 3.4.1 Re-test with svn-sources (and semispce tc-config)
+|| 1.2.1-SNAPSHOT || 3.4.1 Re-test with svn-sources (and semispace tc-config)
 *------+-----+
 | TerraSpaceTest | ~21.7 sec
 | testInsertionTime | (1 sec): 5798 items, 1793 ms time
@@ -111,7 +111,7 @@ With Chris' changes:
 *------+-----+
 
 *------+-----+
-|| 1.2.1-SNAPSHOT || 3.4.1 Re-test with svn-sources (<<<without>>> semispce tc-config)
+|| 1.2.1-SNAPSHOT || 3.4.1 Re-test with svn-sources (<<<without>>> semispace tc-config)
 *------+-----+
 | TerraSpaceTest | 18.0 sec
 | testInsertionTime | (1 sec): 19115 items, 2127 ms time

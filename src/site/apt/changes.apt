@@ -5,6 +5,18 @@
  Changes over the versions from version 1.0.0. The changes are grouped by the
  snapshot versions for which they were made.
 
+2.0.1-SNAPSHOT
+
+*----------------------------------+------------+
+|| Change or bug || Change
+*----------------------------------+------------+
+| Introduce module system | semispace-main is now the module org.semispace |
+*----------------------------------+------------+
+| JSON is the default format | Serialization uses Jackson JSON instead of XML (jackson-dataformat-xml is supported) |
+*----------------------------------+------------+
+| Stricter argument checks | Null arguments and invalid durations throw instead of returning null |
+*----------------------------------+------------+
+
 2.0.0-SNAPSHOT
 
 *----------------------------------+------------+
@@ -18,7 +30,7 @@
 *----------------------------------+------------+
 || Change or bug || Change
 *----------------------------------+------------+
-| Remove modules | Larger revision as of 2022, aiming to remove old cruft |
+| Remove maven submodules | Larger revision as of 2022, aiming to remove old cruft |
 *----------------------------------+------------+
 | Updated dependencies | Maintenance library updates |
 *----------------------------------+------------+
