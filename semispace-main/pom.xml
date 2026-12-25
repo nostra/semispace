@@ -110,15 +110,15 @@
                 <artifactId>maven-surefire-plugin</artifactId>
                 <configuration>
                     <argLine>
+                        --add-opens org.semispace/org.example=tools.jackson.databind
+                        --add-opens org.semispace/org.semispace.actor.example=tools.jackson.databind
                         --add-opens org.semispace/org.semispace.actor.fanout=org.junit.platform.commons
-                        --add-reads org.semispace=org.junit.jupiter.api
-                        --add-opens org.semispace/org.semispace=tools.jackson.databind
                         --add-opens org.semispace/org.semispace.actor=tools.jackson.databind
-                        --add-opens org.semispace/org.semispace.actor.example=tools.jackson.databin
                         --add-opens org.semispace/org.semispace.admin=tools.jackson.databind
                         --add-opens org.semispace/org.semispace.notification=tools.jackson.databind
                         --add-opens org.semispace/org.semispace.take=tools.jackson.databind
-                        --add-opens org.semispace/org.example=tools.jackson.databind
+                        --add-opens org.semispace/org.semispace=tools.jackson.databind
+                        --add-reads org.semispace=org.junit.jupiter.api
                     </argLine>
                 </configuration>
             </plugin>
