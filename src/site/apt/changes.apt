@@ -5,6 +5,14 @@
  Changes over the versions from version 1.0.0. The changes are grouped by the
  snapshot versions for which they were made.
 
+2.0.2-SNAPSHOT
+
+*----------------------------------+------------+
+|| Change or bug || Change
+*----------------------------------+------------+
+| Tighten object security | You need to register which classes that you are going to serialize |
+*----------------------------------+------------+
+
 2.0.1-SNAPSHOT
 
 *----------------------------------+------------+

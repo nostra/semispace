@@ -46,7 +46,7 @@ public class WriteEnumToSpaceTest {
         EnumListener enumListener = new EnumListener();
         SemiEventRegistration listener = space.notify(ToCheckEnum.FIRST, enumListener, 1000);
         assertFalse(enumListener.triggered);
-        space.write(ToCheckEnum.FIRST, 1000);
+        SemiLease element = space.write(ToCheckEnum.FIRST, 1000);
         assertTrue(enumListener.latch.await(1, TimeUnit.SECONDS), "Expect latch to count down");
         assertTrue(enumListener.triggered, "Expecting notification to have triggered, but it did not");
         ToCheckEnum first = space.readIfExists(ToCheckEnum.FIRST);
@@ -57,19 +57,21 @@ public class WriteEnumToSpaceTest {
                 a holder object if it is need to discern between them.
                 """);
         assertTrue(listener.getLease().cancel());
+        assertTrue(element.cancel(), "Element should be removed, as other tests expect an empty space");
     }
 
     @Test
     public void useEnumWithHolder() throws InterruptedException {
         EnumListener enumListener = new EnumListener();
         SemiEventRegistration listener = space.notify(new EnumHolder(ToCheckEnum.FIRST), enumListener, 1000);
-        space.write(new EnumHolder(ToCheckEnum.FIRST), 1000);
+        SemiLease element = space.write(new EnumHolder(ToCheckEnum.FIRST), 1000);
         assertTrue(enumListener.latch.await(1, TimeUnit.SECONDS), "Expect latch to count down");
         EnumHolder first = space.readIfExists(new EnumHolder(ToCheckEnum.FIRST));
         EnumHolder second = space.readIfExists(new EnumHolder(ToCheckEnum.SECOND));
         assertEquals(ToCheckEnum.FIRST, first.toCheckEnum);
         assertNull(second);
         assertTrue(listener.getLease().cancel());
+        assertTrue(element.cancel(), "Element should be removed, as other tests expect an empty space");
     }
 
     private static class EnumListener implements SemiEventListener<SemiAvailabilityEvent> {

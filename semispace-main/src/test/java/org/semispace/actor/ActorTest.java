@@ -35,7 +35,6 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
 import org.junit.jupiter.api.TestInstance.Lifecycle;
-import org.semispace.JacksonSerializer;
 import org.semispace.SemiEventListener;
 import org.semispace.SemiSpace;
 import org.semispace.actor.example.Ping;
@@ -82,11 +81,6 @@ public class ActorTest {
 
     @Test
     public void testSimpleActor() throws InterruptedException {
-        if ( space.getSerializer() instanceof JacksonSerializer) {
-            // TODO Correct test when using jacksonserializer
-            log.error("Skipping test, because JacksonSerializer is not supported by this test");
-            return;
-        }
         int listenerNum = space.numberOfNumberOfListeners();
         PingActor pingActor = new PingActor(10, space);
         PongActor pongActor = new PongActor(space);
@@ -101,12 +95,6 @@ public class ActorTest {
 
     @Test
     public void testManyCallsForActor() throws InterruptedException {
-        if ( space.getSerializer() instanceof JacksonSerializer) {
-            // TODO Correct test when using jacksonserializer
-            log.error("Skipping test, because JacksonSerializer is not supported by this test");
-            return;
-        }
-
         int listenerNum = space.numberOfNumberOfListeners();
         PingActor pingActor = new PingActor(2000, space);
         PongActor pongActor = new PongActor(space);

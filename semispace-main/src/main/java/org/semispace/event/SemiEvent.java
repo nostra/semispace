@@ -29,6 +29,8 @@ package org.semispace.event;
 /**
  * An event on an element in the semispace. The event as such is
  * distributed through notify (by terracotta).
+ *
+ * TODO Use sealed interface
  */
 public abstract class SemiEvent {
     /**

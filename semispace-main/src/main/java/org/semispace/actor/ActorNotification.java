@@ -115,12 +115,27 @@ public class ActorNotification implements SemiEventListener<SemiAvailabilityEven
             this.theEvent = theEvent;
         }
 
+        /**
+         * Nobody examines the outcome of this task, so failures must be logged here in order to be noticed.
+         */
         @Override
         public void run() {
+            try {
+                deliver();
+            } catch (Exception e) {
+                log.error("Could not deliver message to actor " + actor.getClass().getName() + ". The message is lost if it was taken from the space.", e);
+            }
+        }
+
+        private void deliver() {
             Object element = null;
             if (toTake) {
                 element = space.takeIfExists(template);
             } else {
+                // TODO This reads the first element matching the template, not necessarily the one that triggered the
+                //  event. When several matching elements are present, an actor may receive the same element repeatedly
+                //  and never see the others, e.g. A, A, C instead of A, B, C. Consider reading by theEvent.getId().
+                //  Note that SemiSpace.readHolderById(..) does not check the class or the expiry of the element.
                 element = space.readIfExists(template);
             }
             //log.debug("incoming event with " + (element == null ? "null" : element.getClass().getName()));
