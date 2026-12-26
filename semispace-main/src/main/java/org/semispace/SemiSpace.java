@@ -64,6 +64,7 @@ import java.util.concurrent.Future;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicLong;
 
 /**
  * A tuple space implementation. This is
@@ -76,7 +77,7 @@ public class SemiSpace implements SemiSpaceInterface {
     private static final Logger log = LoggerFactory.getLogger(SemiSpace.class);
     private static SemiSpace instance = null;
 
-    private long listenerId = 0;
+    private final AtomicLong listenerId = new AtomicLong();
 
     private HolderContainer elements = null;
 
@@ -162,11 +163,9 @@ public class SemiSpace implements SemiSpaceInterface {
             throw new SemiSpaceUsageException("Duration must be greater than 0. It was " + duration);
         }
 
-        ListenerHolder holder = null;
-        listenerId++;
-        holder = new ListenerHolder(listenerId, listener, duration + admin.calculateTime(),
+        ListenerHolder holder = new ListenerHolder(listenerId.incrementAndGet(), listener, duration + admin.calculateTime(),
                 searchProps);
-        if (listeners.put(Long.valueOf(holder.getId()), holder) != null) {
+        if (listeners.putIfAbsent(Long.valueOf(holder.getId()), holder) != null) {
             throw new SemiSpaceInternalException("Internal assertion error. Listener map already had element with id " + holder.getId());
         }
         statistics.increaseNumberOfListeners();

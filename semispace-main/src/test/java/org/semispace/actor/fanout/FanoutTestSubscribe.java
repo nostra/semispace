@@ -20,6 +20,5 @@
 
 package org.semispace.actor.fanout;
 
-/// Request to receive all future alerts. The subscriber is the originator of the message.
 public record FanoutTestSubscribe() {
 }

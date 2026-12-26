@@ -117,6 +117,7 @@
                         --add-opens org.semispace/org.semispace.admin=tools.jackson.databind
                         --add-opens org.semispace/org.semispace.notification=tools.jackson.databind
                         --add-opens org.semispace/org.semispace.take=tools.jackson.databind
+                        --add-opens org.semispace/org.semispace=org.junit.platform.commons
                         --add-opens org.semispace/org.semispace=tools.jackson.databind
                         --add-reads org.semispace=org.junit.jupiter.api
                     </argLine>

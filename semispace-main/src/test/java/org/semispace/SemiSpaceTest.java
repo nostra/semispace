@@ -43,7 +43,15 @@ import org.semispace.event.SemiAvailabilityEvent;
 import org.semispace.event.SemiEvent;
 import org.semispace.exception.SemiSpaceUsageException;
 
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 
 @TestInstance(Lifecycle.PER_CLASS)
 public class SemiSpaceTest {
@@ -366,6 +374,49 @@ public class SemiSpaceTest {
         public int getCount() {
             return count;
         }
+    }
+
+    /**
+     * Listener ids need to be unique, also when listeners are registered simultaneously.
+     */
+    @Test
+    public void testConcurrentNotifyGivesUniqueIds() throws Exception {
+        final int threads = 16;
+        final int perThread = 2000;
+        final int listenersBefore = space.getStatistics().getNumberOfListeners();
+        final Map<String, String> searchProps = Map.of("class", "testConcurrentNotifyGivesUniqueIds");
+        final SemiEventListener<SemiEvent> listener = event -> { };
+        final CountDownLatch start = new CountDownLatch(1);
+        final List<Future<List<SemiEventRegistration>>> futures = new ArrayList<>();
+        final List<SemiEventRegistration> registrations = new ArrayList<>();
+
+        ExecutorService executor = Executors.newFixedThreadPool(threads);
+        try {
+            for (int i = 0; i < threads; i++) {
+                futures.add(executor.submit(() -> {
+                    List<SemiEventRegistration> registered = new ArrayList<>();
+                    start.await();
+                    for (int j = 0; j < perThread; j++) {
+                        registered.add(space.notify(searchProps, listener, SemiSpace.ONE_DAY));
+                    }
+                    return registered;
+                }));
+            }
+            start.countDown();
+            for (Future<List<SemiEventRegistration>> future : futures) {
+                registrations.addAll(future.get());
+            }
+        } finally {
+            executor.shutdownNow();
+        }
+
+        Set<Long> ids = new HashSet<>();
+        for (SemiEventRegistration registration : registrations) {
+            ids.add(registration.getId());
+            assertTrue(registration.getLease().cancel(), "Listener should still be registered.");
+        }
+        assertEquals(threads * perThread, ids.size());
+        assertEquals(listenersBefore, space.getStatistics().getNumberOfListeners());
     }
 
     protected class JunitTakingListener implements SemiEventListener {
