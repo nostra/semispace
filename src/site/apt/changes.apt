@@ -12,6 +12,14 @@
 *----------------------------------+------------+
 | Tighten object security | You need to register which classes that you are going to serialize |
 *----------------------------------+------------+
+*----------------------------------+------------+
+| Read, take, listener and notify fixes | Concurrency issues |
+*----------------------------------+------------+
+| logback.xml | No longer included in the published jar |
+*----------------------------------+------------+
+| HolderContainer and HolderElement | waitHolder is no longer public |
+*----------------------------------+------------+
+
 
 2.0.1-SNAPSHOT
 
