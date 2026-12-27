@@ -1,6 +1,8 @@
+org.example
 org.semispace
 org.semispace.actor
 org.semispace.actor.example
+org.semispace.actor.fanout
 org.semispace.admin
 org.semispace.notification
 org.semispace.take
