@@ -52,6 +52,8 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 @TestInstance(Lifecycle.PER_CLASS)
 public class SemiSpaceTest {
@@ -108,10 +110,9 @@ public class SemiSpaceTest {
         FieldHolder fh = new FieldHolder();
         fh.setFieldA("a");
         fh.setFieldB("b");
-        SemiLease lease = space.write(fh, Long.MAX_VALUE);
+        space.write(fh, Long.MAX_VALUE);
 
-        assertNull(space.takeIfExists(fh), "If this test actually returns an object, an issue has been CORRECTED. As of now " +
-                "null is erroneously returned. Probably due to calculations on lease time.");
+        assertNotNull(space.takeIfExists(fh), "Lease time should not overflow.");
     }
 
     @Test
@@ -417,6 +418,122 @@ public class SemiSpaceTest {
         } finally {
             executor.shutdownNow();
             other.cancel();
+        }
+    }
+
+    /**
+     * An interrupted thread shall give up, and not search over and over again until the timeout.
+     */
+    @Test
+    public void testInterruptEndsBlockingRead() throws InterruptedException {
+        int before = space.getStatistics().getMissedRead();
+        AtomicBoolean stillInterrupted = new AtomicBoolean();
+        Thread reader = new Thread(() -> {
+            space.read(alternateHolder("absent"), 5000);
+            stillInterrupted.set(Thread.currentThread().isInterrupted());
+        });
+        reader.start();
+        Thread.sleep(100);
+        reader.interrupt();
+        reader.join(2000);
+
+        assertFalse(reader.isAlive(), "Read should have ended when interrupted.");
+        assertTrue(stillInterrupted.get(), "Caller needs to be able to notice the interrupt.");
+        int missedReads = space.getStatistics().getMissedRead() - before;
+        assertTrue(missedReads < 10, "Read did " + missedReads + " lookups");
+    }
+
+    @Test
+    public void testLongestPossibleLeaseDoesNotExpire() {
+        SemiLease lease = space.write(alternateHolder("forever"), Long.MAX_VALUE);
+        try {
+            assertNotNull(space.readIfExists(alternateHolder("forever")));
+            assertTrue(lease.renew(Long.MAX_VALUE));
+            assertNotNull(space.readIfExists(alternateHolder("forever")));
+        } finally {
+            lease.cancel();
+        }
+    }
+
+    @Test
+    public void testLongestPossibleListenerIsNotified() throws InterruptedException {
+        CountDownLatch notified = new CountDownLatch(2);
+        SemiEventListener<SemiAvailabilityEvent> listener = event -> notified.countDown();
+        SemiLease registered = space.notify(alternateHolder("event"), listener, Long.MAX_VALUE).getLease();
+        SemiLease renewed = space.notify(alternateHolder("event"), listener, 5000).getLease();
+        SemiLease element = null;
+        try {
+            assertTrue(renewed.renew(Long.MAX_VALUE));
+            element = space.write(alternateHolder("event"), 5000);
+            assertTrue(notified.await(2, TimeUnit.SECONDS));
+        } finally {
+            registered.cancel();
+            renewed.cancel();
+            if (element != null) {
+                element.cancel();
+            }
+        }
+    }
+
+    @Test
+    public void testLongestPossibleTimeoutKeepsWaiting() throws Exception {
+        ExecutorService executor = Executors.newSingleThreadExecutor();
+        try {
+            Future<AlternateHolder> taken = executor.submit(
+                () -> space.take(alternateHolder("wanted"), Long.MAX_VALUE));
+            Thread.sleep(100);
+            // Wakes the reader, which needs to continue to wait
+            space.write(alternateHolder("other"), 5000).cancel();
+            Thread.sleep(100);
+            SemiLease lease = space.write(alternateHolder("wanted"), 5000);
+            try {
+                assertNotNull(taken.get(2, TimeUnit.SECONDS));
+            } finally {
+                lease.cancel();
+            }
+        } finally {
+            executor.shutdownNow();
+        }
+    }
+
+    @Test
+    public void testFailingListenerDoesNotAffectOthers() throws InterruptedException {
+        CountDownLatch notified = new CountDownLatch(1);
+        SemiEventListener<SemiAvailabilityEvent> failing = event -> {
+            throw new IllegalStateException("Intentional exception from test");
+        };
+        SemiEventListener<SemiAvailabilityEvent> working = event -> notified.countDown();
+        // Listeners with the shortest lifetime are notified first
+        SemiLease first = space.notify(alternateHolder("event"), failing, 5000).getLease();
+        SemiLease second = space.notify(alternateHolder("event"), working, 50_000).getLease();
+        SemiLease element = space.write(alternateHolder("event"), 5000);
+        try {
+            assertTrue(notified.await(2, TimeUnit.SECONDS));
+        } finally {
+            first.cancel();
+            second.cancel();
+            element.cancel();
+        }
+    }
+
+    @Test
+    public void testOnlyRealGettersAreSearchable() {
+        Map<String, String> properties = space.retrievePropertiesFromObject(new UnusualGetters());
+        assertEquals("plain", properties.get("name"));
+        assertFalse(properties.containsKey("label"), "Method needs a parameter, and is not a getter.");
+    }
+
+    public static class UnusualGetters {
+        public String getName() {
+            return "plain";
+        }
+
+        public String getLabel(int index) {
+            return "label " + index;
+        }
+
+        public String get() {
+            return "not a property";
         }
     }
 

@@ -27,15 +27,15 @@
                 <role>Project lead</role>
             </roles>
         </developer>
-        <developer>
-            <id>trygve</id>
-            <name>Trygve Lie</name>
-        </developer>
-        <developer>
-            <id>chris</id>
-            <name>Chris Mcfarlen</name>
-        </developer>
     </developers>
+    <contributors>
+        <contributor>
+            <name>Trygve Lie</name>
+        </contributor>
+        <contributor>
+            <name>Chris Mcfarlen</name>
+        </contributor>
+    </contributors>
 
     <scm>
         <connection>scm:git:git://github.com/nostra/semispace.git</connection>

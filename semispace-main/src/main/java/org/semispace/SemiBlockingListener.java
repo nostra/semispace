@@ -38,8 +38,8 @@ import java.util.concurrent.TimeUnit;
  */
 public class SemiBlockingListener implements SemiEventListener<SemiAvailabilityEvent> {
     private static final Logger log = LoggerFactory.getLogger(SemiBlockingListener.class);
-    private transient CountDownLatch latch;
-    private transient Boolean beenNotified;
+    private transient volatile CountDownLatch latch;
+    private transient volatile Boolean beenNotified;
 
     public SemiBlockingListener() {
         reset();
@@ -75,7 +75,7 @@ public class SemiBlockingListener implements SemiEventListener<SemiAvailabilityE
         latch = new CountDownLatch(1);
         try {
             if (!beenNotified.booleanValue()) {
-                latch.await(msToWait * 1000, TimeUnit.NANOSECONDS);
+                latch.await(msToWait, TimeUnit.MILLISECONDS);
             }
         } catch (InterruptedException ignore) {
             log.error("Got interrupted exception (which unblocks await)");

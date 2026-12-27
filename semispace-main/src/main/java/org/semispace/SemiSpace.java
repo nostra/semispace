@@ -46,7 +46,6 @@ import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -56,7 +55,6 @@ import java.util.Map;
 import java.util.Map.Entry;
 import java.util.Objects;
 import java.util.Set;
-import java.util.WeakHashMap;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutionException;
@@ -75,29 +73,24 @@ public class SemiSpace implements SemiSpaceInterface {
     public static final long ONE_DAY = 86_400_000L;
     private static final String ADMIN_GROUP_IS_FLAGGED = "adminGroupIsFlagged";
     private static final Logger log = LoggerFactory.getLogger(SemiSpace.class);
+    /**
+     * Thread safe cache, which does not prevent classes from being unloaded.
+     */
+    private static final ClassValue<Field[]> PUBLIC_FIELDS = new ClassValue<>() {
+        @Override
+        protected Field[] computeValue(Class<?> type) {
+            return type.getFields();
+        }
+    };
     private static SemiSpace instance = null;
-
     private final AtomicLong listenerId = new AtomicLong();
-
-    private HolderContainer elements = null;
-
-    private transient Map<Long, ListenerHolder> listeners;
-
-    private transient SemiSpaceAdminInterface admin;
-
-    private transient Map<String, Field[]> classFieldMap = new WeakHashMap<String, Field[]>();
-
     private final SemiSpaceStatistics statistics;
-
+    private final EventDistributor eventDistributor = EventDistributor.getInstance();
+    private HolderContainer elements = null;
+    private transient Map<Long, ListenerHolder> listeners;
+    private transient SemiSpaceAdminInterface admin;
     private transient SemiSpaceSerializer serializer;
 
-    private final EventDistributor eventDistributor = EventDistributor.getInstance();
-
-
-    /**
-     * Holder for sanity check of stored class. It should not be an inner class.
-     */
-    private final Set<String> checkedClassSet = new HashSet<String>();
 
     private SemiSpace(SemiSpaceSerializer serializer) {
         elements = HolderContainer.retrieveContainer();
@@ -163,7 +156,7 @@ public class SemiSpace implements SemiSpaceInterface {
             throw new SemiSpaceUsageException("Duration must be greater than 0. It was " + duration);
         }
 
-        ListenerHolder holder = new ListenerHolder(listenerId.incrementAndGet(), listener, duration + admin.calculateTime(),
+        ListenerHolder holder = new ListenerHolder(listenerId.incrementAndGet(), listener, timeAfter(duration),
                 searchProps);
         if (listeners.putIfAbsent(Long.valueOf(holder.getId()), holder) != null) {
             throw new SemiSpaceInternalException("Internal assertion error. Listener map already had element with id " + holder.getId());
@@ -172,6 +165,11 @@ public class SemiSpace implements SemiSpaceInterface {
         SemiLease lease = new ListenerLease(holder, this);
         SemiEventRegistration eventRegistration = new SemiEventRegistration(holder.getId(), lease);
         return eventRegistration;
+    }
+
+    private long timeAfter(long duration) {
+        long now = admin.calculateTime();
+        return duration > Long.MAX_VALUE - now ? Long.MAX_VALUE : now + duration;
     }
 
     /**
@@ -197,6 +195,8 @@ public class SemiSpace implements SemiSpaceInterface {
                 notify.notify(event);
             } catch (ClassCastException ignored) {
                 // Sadly enough, I need to ignore this due to type erasure.
+            } catch (RuntimeException e) {
+                log.error("Listener {} failed. Continuing with the other listeners.", notify.getClass().getName(), e);
             }
         }
 
@@ -258,17 +258,8 @@ public class SemiSpace implements SemiSpaceInterface {
      * All values are expected to be non-null and valid upon entry.
      */
     public SemiLease writeToElements(String entryClassName, long leaseTimeMs, String xml, Map<String, String> searchMap) {
-        if (!checkedClassSet.contains(entryClassName)) {
-            checkedClassSet.add(entryClassName);
-            if (xml.contains("<outer-class>")) {
-                log.warn("It seems that " + entryClassName + " is an inner class. This is DISCOURAGED as it WILL serialize the outer " +
-                        "class as well. If you did not intend this, note that what you store MAY be significantly larger than you " +
-                        "expected. This warning is printed once for each class type.");
-            }
-        }
-        // TODO Error here when leasetime is Max long: FIX
         // Need to add holder within lock. This indicates that HolderContainer has some thread safety issues
-        Holder holder = elements.addHolder(xml, admin.calculateTime() + leaseTimeMs, entryClassName, searchMap);
+        Holder holder = elements.addHolder(xml, timeAfter(leaseTimeMs), entryClassName, searchMap);
 
         SemiLease lease = new ElementLease(holder, this);
         statistics.increaseWrite();
@@ -298,7 +289,7 @@ public class SemiSpace implements SemiSpaceInterface {
     @Override
     public <T> T read(T tmpl, long timeout) {
         Objects.requireNonNull(tmpl, "Template cannot be null");
-        String found = findOrWaitLeaseForTemplate(getPropertiesForObject(tmpl), timeout, false);
+        String found = findOrWaitLeaseForTemplate(retrievePropertiesFromObject(tmpl), timeout, false);
         return (T) serializer.xmlToObject(found);
     }
 
@@ -310,7 +301,7 @@ public class SemiSpace implements SemiSpaceInterface {
      * @return XML version of data, if found, or null
      */
     public String findOrWaitLeaseForTemplate(Map<String, String> templateSet, long timeout, boolean isToTakeTheLease) {
-        final long until = admin.calculateTime() + timeout;
+        final long until = timeAfter(timeout);
         long systime = admin.calculateTime();
         String className = templateSet.get("class");
         if (templateSet.get(SemiSpace.ADMIN_GROUP_IS_FLAGGED) != null) {
@@ -342,7 +333,8 @@ public class SemiSpace implements SemiSpaceInterface {
             final long now = getAdmin().calculateTime();
             subtract += now - systime;
             systime = now;
-        } while (found == null && systime < until);
+            // An interrupted thread cannot wait, and would otherwise search continuously until the timeout
+        } while (found == null && systime < until && !Thread.currentThread().isInterrupted());
         return found;
     }
 
@@ -447,7 +439,7 @@ public class SemiSpace implements SemiSpaceInterface {
     @Override
     public <T> T take(T tmpl, long timeout) {
         Objects.requireNonNull(tmpl, "Template cannot be null");
-        String found = findOrWaitLeaseForTemplate(getPropertiesForObject(tmpl), timeout, true);
+        String found = findOrWaitLeaseForTemplate(retrievePropertiesFromObject(tmpl), timeout, true);
         return (T) serializer.xmlToObject(found);
     }
 
@@ -455,30 +447,6 @@ public class SemiSpace implements SemiSpaceInterface {
     public <T> T takeIfExists(T tmpl) {
         Objects.requireNonNull(tmpl, "Template cannot be null");
         return take(tmpl, 0);
-    }
-
-    /**
-     * Create a pre-processed template object that can be used to reduce the amount of
-     * work required to match templates during a take.  Applications that take a lot of
-     * objects using the same template instance, a noticeable performance improvement
-     * can be had.
-     *
-     * @param template The object to preprocess
-     * @return A pre-processed object that can be passed to read/take
-     */
-    public Object processTemplate(Object template) {
-        PreprocessedTemplate toReturn = null;
-        if (template != null) {
-            toReturn = new PreprocessedTemplate(template, retrievePropertiesFromObject(template));
-        }
-        return toReturn;
-    }
-
-    private Map<String, String> getPropertiesForObject(Object object) {
-        if (object instanceof PreprocessedTemplate) {
-            return ((PreprocessedTemplate) object).getCachedSet();
-        }
-        return retrievePropertiesFromObject(object);
     }
 
     /**
@@ -515,8 +483,7 @@ public class SemiSpace implements SemiSpaceInterface {
         final Map<String, String> keyedMethodName = new HashMap<String, String>();
         for (Method method : methods) {
             final String name = method.getName();
-            final int parameterLength = method.getTypeParameters().length;
-            if (parameterLength == 0 && name.startsWith("get")) {
+            if (method.getParameterCount() == 0 && name.startsWith("get") && name.length() > 3) {
                 // Equalize key to [get][set][X]xx
                 String normalized = name.substring(3, 4).toLowerCase() + name.substring(4);
                 getters.add(normalized);
@@ -545,7 +512,7 @@ public class SemiSpace implements SemiSpaceInterface {
      * is the JavaSpace manner.
      */
     private Map<String, String> fillMapWithPublicFields(Object examine) {
-        Field[] fields = classFieldMap.computeIfAbsent(examine.getClass().getName(), k -> examine.getClass().getFields());
+        Field[] fields = PUBLIC_FIELDS.get(examine.getClass());
         Map<String, String> map = new HashMap<>();
         for (Field field : fields) {
             try {
@@ -593,32 +560,12 @@ public class SemiSpace implements SemiSpaceInterface {
 
             }
         }
-        List<Holder> beforeEvict = new ArrayList<>();
-
-        String[] groups = elements.retrieveGroupNames();
-        for (String group : groups) {
-            int evictSize = beforeEvict.size();
-            HolderElement hc = elements.next(group);
-            for (Holder elem : hc) {
-                if (elem.getLiveUntil() < admin.calculateTime()) {
-                    beforeEvict.add(elem);
-                }
-            }
-            int afterSize = beforeEvict.size() - evictSize;
-            if (afterSize > 0) {
-                List<Long> ids = new ArrayList<>();
-                for (Holder evict : beforeEvict) {
-                    ids.add(Long.valueOf(evict.getId()));
-                }
-                String moreInfo = "";
-                if (ids.size() < 30) {
-                    Collections.sort(ids);
-                    moreInfo = "Ids: " + ids;
-                }
-                log.debug("Testing group " + group + " gave " + afterSize + " element(s) to evict. " + moreInfo);
-            }
+        List<Holder> expired = elements.findExpired(admin.calculateTime());
+        if (!expired.isEmpty()) {
+            log.debug("Evicting {} expired element(s). First ids: {}", expired.size(),
+                    expired.stream().map(Holder::getId).sorted().limit(30).toList());
         }
-        for (Holder evict : beforeEvict) {
+        for (Holder evict : expired) {
             cancelElement(Long.valueOf(evict.getId()), false, evict.getClassName());
         }
     }
@@ -714,7 +661,7 @@ public class SemiSpace implements SemiSpaceInterface {
 
         ListenerHolder listener = listeners.get(Long.valueOf(holder.getId()));
         if (listener != null) {
-            listener.setLiveUntil(duration + admin.calculateTime());
+            listener.setLiveUntil(timeAfter(duration));
             // Need to re-get due in order to be certain of liveness.
             success = listeners.get(Long.valueOf(holder.getId())) != null;
         }
@@ -756,7 +703,7 @@ public class SemiSpace implements SemiSpaceInterface {
         boolean success = false;
         Holder elem = elements.findById(holder.getId(), holder.getClassName());
         if (elem != null) {
-            elem.setLiveUntil(duration + admin.calculateTime());
+            elem.setLiveUntil(timeAfter(duration));
             success = true;
             distributeEvent(new DistributedEvent(elem.getClassName(), new SemiRenewalEvent(
                     elem.getId(), elem.getLiveUntil()), elem.getSearchMap()));
@@ -781,39 +728,13 @@ public class SemiSpace implements SemiSpaceInterface {
         return serializer;
     }
 
-    private static class PreprocessedTemplate {
-        private Object object;
-        private Map<String, String> cachedSet;
-
-        public PreprocessedTemplate(Object object, Map<String, String> cachedSet) {
-            this.object = object;
-            this.cachedSet = cachedSet;
-        }
-
-        public Map<String, String> getCachedSet() {
-            return cachedSet;
-        }
-
-        public void setCachedSet(Map<String, String> cachedSet) {
-            this.cachedSet = cachedSet;
-        }
-
-        public Object getObject() {
-            return object;
-        }
-
-        public void setObject(Object object) {
-            this.object = object;
-        }
-    }
-
     private static class ShortestTtlComparator implements Comparator<ListenerHolder>, Serializable {
         @Override
         public int compare(ListenerHolder o1, ListenerHolder o2) {
             if (o1 == null || o2 == null) {
                 throw new SemiSpaceUsageException("Did not expect any null values for listenerHolder.");
             }
-            return (int) (o1.getLiveUntil() - o2.getLiveUntil());
+            return Long.compare(o1.getLiveUntil(), o2.getLiveUntil());
         }
     }
 

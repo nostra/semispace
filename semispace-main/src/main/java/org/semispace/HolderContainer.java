@@ -30,8 +30,10 @@ import org.semispace.exception.SemiSpaceObjectException;
 import org.semispace.exception.SemiSpaceUsageException;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.locks.ReentrantReadWriteLock;
@@ -40,19 +42,16 @@ import java.util.concurrent.locks.ReentrantReadWriteLock;
  * Container for holder elements.
  */
 public class HolderContainer {
-    private AtomicLong idseq = new AtomicLong();
-
+    private static final HolderContainer instance = new HolderContainer();
+    private final AtomicLong idseq = new AtomicLong();
     private Map<String, HolderElement> heads = null;
-
     /**
      * Read / write lock
      */
-    private ReentrantReadWriteLock rwl = new ReentrantReadWriteLock();
-
-    private static HolderContainer instance = new HolderContainer();
+    private final ReentrantReadWriteLock rwl = new ReentrantReadWriteLock();
 
     private HolderContainer() {
-        heads = new ConcurrentHashMap<String, HolderElement>();
+        heads = new ConcurrentHashMap<>();
     }
 
     public static synchronized HolderContainer retrieveContainer() {
@@ -94,10 +93,10 @@ public class HolderContainer {
      */
     private void removeEmptyHeads() {
         List<String> toPurge = new ArrayList<String>();
-        for (String name : heads.keySet()) {
-            HolderElement head = heads.get(name);
+        for (Map.Entry<String, HolderElement> entry : heads.entrySet()) {
+            HolderElement head = entry.getValue();
             if (!head.isWaiting() && head.size() < 1) {
-                toPurge.add(name);
+                toPurge.add(entry.getKey());
             }
         }
         for (String name : toPurge) {
@@ -164,27 +163,22 @@ public class HolderContainer {
 
     }
 
-    public String[] retrieveGroupNames() {
-        rwl.readLock().lock();
-        String[] result = null;
-        try {
-            result = heads.keySet().toArray(new String[0]);
-        } finally {
-            rwl.readLock().unlock();
-        }
-        return result;
+    public Holder readHolderWithId(long id) {
+        return heads.values().stream()
+                .map(head -> head.findById(id))
+                .filter(Objects::nonNull)
+                .findFirst()
+                .orElse(null);
     }
 
-    public Holder readHolderWithId(long id) {
-        String[] cnames = retrieveClassNames();
-        for (String lookup : cnames) {
-            HolderElement next = next(lookup);
-            Holder toReturn = next.findById(id);
-            if (toReturn != null) {
-                return toReturn;
-            }
-        }
-        return null;
+    /**
+     * @param time Elements which lived until before this time are expired
+     */
+    List<Holder> findExpired(long time) {
+        return heads.values().stream()
+                .flatMap(head -> Arrays.stream(head.toArray()))
+                .filter(holder -> holder.getLiveUntil() < time)
+                .toList();
     }
 
     /**
@@ -193,33 +187,10 @@ public class HolderContainer {
      * be used for persistence purposes.
      */
     public Long[] findAllHolderIds() {
-        List<Long> allIds = new ArrayList<Long>();
-        String[] cnames = retrieveClassNames();
-        for (String lookup : cnames) {
-            HolderElement next = next(lookup);
-            rwl.readLock().lock();
-            try {
-                for (Holder elem : next.toArray()) {
-                    allIds.add(Long.valueOf(elem.getId()));
-                }
-
-            } finally {
-                rwl.readLock().unlock();
-            }
-        }
-        return allIds.toArray(new Long[0]);
-    }
-
-    private String[] retrieveClassNames() {
-        rwl.readLock().lock();
-        String[] cnames = null;
-        try {
-            cnames = heads.keySet().toArray(new String[0]);
-        } finally {
-            rwl.readLock().unlock();
-        }
-
-        return cnames;
+        return heads.values().stream()
+                .flatMap(head -> Arrays.stream(head.toArray()))
+                .map(Holder::getId)
+                .toArray(Long[]::new);
     }
 
     public Holder addHolder(String xml, long liveUntil, String entryClassName, Map<String, String> searchMap) {
@@ -259,5 +230,10 @@ public class HolderContainer {
             rwl.writeLock().unlock();
         }
         e.waitHolder(seenId, timeout);
+    }
+
+    @Override
+    public String toString() {
+        return "HolderContainer{holders=" + size() + ", classBuckets=" + heads.size() + '}';
     }
 }

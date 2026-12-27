@@ -34,7 +34,7 @@ import org.junit.jupiter.api.Test;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import java.util.Arrays;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 public class HolderContainerTest {
     private static final Logger log = LoggerFactory.getLogger(HolderContainerTest.class);
@@ -43,7 +43,7 @@ public class HolderContainerTest {
     @Test
     public void testAlmostEmptyHolderContainer() {
         HolderContainer hc = HolderContainer.retrieveContainer();
-        assertEquals(0, hc.size(), "This test requires that the other tests cleaned up after themselves. Types: " + Arrays.asList(hc.retrieveGroupNames()));
+        assertEquals(0, hc.size(), "This test requires that the other tests cleaned up after themselves: "+hc);
         Holder a = createHolder();
         final int orgsize = hc.size();
         hc.addHolder(a);
@@ -236,4 +236,32 @@ public class HolderContainerTest {
         assertEquals(orgsize, hc.size());
     }
 
+    /**
+     * Element groups may be removed by one thread while another thread goes through them.
+     */
+    @Test
+    public void testLookupWhileGroupsAreRemoved() throws Exception {
+        HolderContainer hc = HolderContainer.retrieveContainer();
+        // Empty groups are only removed when the id sequence is at a multiple of 5000
+        while (hc.incrementReturnNextId() % 5000 != 0) { // NOSONAR
+        }
+        AtomicBoolean done = new AtomicBoolean();
+        Thread remover = new Thread(() -> {
+            for (int i = 0; i < 200_000; i++) {
+                String group = "removed-" + i % 10;
+                hc.addHolder(new Holder("<x/>", Long.MAX_VALUE, group, -1000L - i, null));
+                hc.removeHolderById(-1000L - i, group);
+            }
+            done.set(true);
+        });
+        remover.start();
+        try {
+            while (!done.get()) {
+                assertNull(hc.readHolderWithId(-2));
+                assertNotNull(hc.findAllHolderIds());
+            }
+        } finally {
+            remover.join();
+        }
+    }
 }
