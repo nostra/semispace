@@ -41,6 +41,12 @@
 
     <dependencies>
         <dependency>
+            <groupId>org.semispace</groupId>
+            <artifactId>semispace-spi</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+
+        <dependency>
             <groupId>org.slf4j</groupId>
             <artifactId>jcl-over-slf4j</artifactId>
         </dependency>

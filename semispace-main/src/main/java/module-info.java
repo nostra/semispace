@@ -1,6 +1,7 @@
 module org.semispace {
     requires static java.desktop;
 
+    requires transitive org.semispace.spi;
     requires org.slf4j;
     requires tools.jackson.core;
     requires tools.jackson.databind;
@@ -11,8 +12,6 @@ module org.semispace {
     exports org.semispace.actor;
     exports org.semispace.admin;
     exports org.semispace.event;
-
-    exports org.semispace.exception;
 
     opens org.semispace to tools.jackson.databind;
     opens org.semispace.actor to tools.jackson.databind;

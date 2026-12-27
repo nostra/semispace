@@ -519,6 +519,7 @@
         MODULES
     -->
     <modules>
+        <module>semispace-spi</module>
         <module>semispace-main</module>
     </modules>
 

@@ -5,6 +5,14 @@
  Changes over the versions from version 1.0.0. The changes are grouped by the
  snapshot versions for which they were made.
 
+2.1.0-SNAPSHOT
+
+*----------------------------------+------------+
+|| Change or bug || Change
+*----------------------------------+------------+
+| New module semispace-spi | Contracts for serialization and storage. Contains the package org.semispace.exception, which has the same name as before |
+*----------------------------------+------------+
+
 2.0.2-SNAPSHOT
 
 *----------------------------------+------------+
