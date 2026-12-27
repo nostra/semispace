@@ -377,6 +377,56 @@ public class SemiSpaceTest {
     }
 
     /**
+     * An element of the same type, which does not match, shall not make a blocking read or take spin.
+     */
+    @Test
+    public void testBlockingQueryWaitsWhenOnlyOtherElementsArePresent() {
+        SemiLease other = space.write(alternateHolder("other"), SemiSpace.ONE_DAY);
+        try {
+            SemiSpaceStatistics before = space.getStatistics();
+            long start = System.nanoTime();
+            assertNull(space.read(alternateHolder("absent"), 300));
+            assertNull(space.take(alternateHolder("absent"), 300));
+            long elapsedMs = (System.nanoTime() - start) / 1_000_000;
+            SemiSpaceStatistics after = space.getStatistics();
+
+            assertTrue(elapsedMs >= 550, "Should have waited, but only used " + elapsedMs + " ms");
+            int missedReads = after.getMissedRead() - before.getMissedRead();
+            int missedTakes = after.getMissedTake() - before.getMissedTake();
+            assertTrue(missedReads < 10, "Read did " + missedReads + " lookups");
+            assertTrue(missedTakes < 10, "Take did " + missedTakes + " lookups");
+        } finally {
+            other.cancel();
+        }
+    }
+
+    /**
+     * Write at about the same time as the take starts to wait, in order to provoke a missed wakeup.
+     */
+    @Test
+    public void testBlockingTakeDoesNotMissElementWrittenMeanwhile() throws Exception {
+        SemiLease other = space.write(alternateHolder("other"), SemiSpace.ONE_DAY);
+        ExecutorService executor = Executors.newSingleThreadExecutor();
+        try {
+            for (int i = 0; i < 5000; i++) {
+                String wanted = "wanted-" + i;
+                Future<AlternateHolder> taken = executor.submit(() -> space.take(alternateHolder(wanted), 2000));
+                space.write(alternateHolder(wanted), 10_000);
+                assertNotNull(taken.get(), "Missed " + wanted);
+            }
+        } finally {
+            executor.shutdownNow();
+            other.cancel();
+        }
+    }
+
+    private static AlternateHolder alternateHolder(String fieldA) {
+        AlternateHolder holder = new AlternateHolder();
+        holder.fieldA = fieldA;
+        return holder;
+    }
+
+    /**
      * Listener ids need to be unique, also when listeners are registered simultaneously.
      */
     @Test

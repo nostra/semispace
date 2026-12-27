@@ -326,11 +326,12 @@ public class SemiSpace implements SemiSpaceInterface {
                 statistics.increaseBlockingRead();
             }
 
+            final long seenId = elements.lastAddedId(className);
             found = findLeaseForTemplate(templateSet, isToTakeTheLease);
 
             if (found == null && duration > 0) {
                 Thread.yield(); // Need to yield to avoid rare deadlock
-                elements.waitHolder(className, duration);
+                elements.waitHolder(className, seenId, duration);
             }
             if (isToTakeTheLease) {
                 statistics.decreaseBlockingTake();

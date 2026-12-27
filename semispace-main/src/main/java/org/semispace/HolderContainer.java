@@ -234,7 +234,18 @@ public class HolderContainer {
         return idseq.incrementAndGet();
     }
 
-    public void waitHolder(String className, long timeout) {
+    /**
+     * @return Id of the element most recently added for the class. Dirty read is intentional
+     */
+    long lastAddedId(String className) {
+        HolderElement e = heads.get(className);
+        return e == null ? HolderElement.NOTHING_ADDED : e.getLastAddedId();
+    }
+
+    /**
+     * Wait for an element to be added. Returns immediately if one was added after seenId was obtained.
+     */
+    void waitHolder(String className, long seenId, long timeout) {
         HolderElement e = null;
         rwl.writeLock().lock();
         try {
@@ -243,9 +254,10 @@ public class HolderContainer {
                 e = new HolderElement();
                 heads.put(className, e);
             }
+            e.registerWaiter();
         } finally {
             rwl.writeLock().unlock();
         }
-        e.waitHolder(timeout);
+        e.waitHolder(seenId, timeout);
     }
 }

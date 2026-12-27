@@ -36,8 +36,12 @@ import java.util.concurrent.ConcurrentHashMap;
 
 public class HolderElement implements Iterable<Holder> {
     private static final Logger log = LoggerFactory.getLogger(HolderElement.class);
+    static final long NOTHING_ADDED = -1;
     private Map<Long, Holder> elements = new ConcurrentHashMap<Long, Holder>();
-    private boolean waiting;
+    /// Number of threads waiting, or about to wait.
+    private int waiters;
+
+    private long lastAddedId = NOTHING_ADDED;
 
     public synchronized int size() {
         return elements.size();
@@ -67,6 +71,7 @@ public class HolderElement implements Iterable<Holder> {
         if (old != null) {
             throw new SemiSpaceInternalException("Unexpected duplication id IDs. Found twice: " + old.getId());
         }
+        lastAddedId = add.getId();
         notifyAll();
     }
 
@@ -85,21 +90,33 @@ public class HolderElement implements Iterable<Holder> {
         return elements.values().iterator();
     }
 
-    public synchronized void waitHolder(long timeout) {
-        if (elements.isEmpty()) {
-            try {
-                waiting = true;
-                wait(timeout);
-            } catch (InterruptedException ex) {
-                log.warn("InterruptedException ignored: " + ex);
-            } finally {
-                waiting = false;
-            }
+    synchronized long getLastAddedId() {
+        return lastAddedId;
+    }
 
+    synchronized void registerWaiter() {
+        waiters++;
+    }
+
+    /**
+     * Wait until a holder is added, unless that has happened already.
+     *
+     * @param seenId  Value of {@link #getLastAddedId()} from before the caller searched for an element
+     */
+    synchronized void waitHolder(long seenId, long timeout) {
+        try {
+            if (lastAddedId == seenId) {
+                wait(timeout);
+            }
+        } catch (InterruptedException ex) {
+            log.warn("InterruptedException ignored: {}", String.valueOf(ex));
+            Thread.currentThread().interrupt();
+        } finally {
+            waiters--;
         }
     }
 
-    public boolean isWaiting() {
-        return waiting;
+    public synchronized boolean isWaiting() {
+        return waiters > 0;
     }
 }
