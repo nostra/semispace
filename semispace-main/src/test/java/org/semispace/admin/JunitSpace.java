@@ -31,11 +31,11 @@ import java.util.List;
 public class JunitSpace implements SemiSpaceInterface {
     private List elements = new ArrayList();
 
-    public SemiEventRegistration notify(Object tmpl, SemiEventListener listener, long duration) {
+    public SemiEventRegistration notify(Object tmpl, SemiEventListener listener, long durationMs) {
         return null;
     }
 
-    public Object read(Object obj, long duration) {
+    public Object read(Object obj, long timeoutMs) {
         return readIfExists(obj);
     }
 
@@ -43,7 +43,7 @@ public class JunitSpace implements SemiSpaceInterface {
         return examineElements(obj, false);
     }
 
-    public Object take(Object obj, long duration) {
+    public Object take(Object obj, long timeoutMs) {
         return takeIfExists(obj);
     }
 
@@ -63,7 +63,7 @@ public class JunitSpace implements SemiSpaceInterface {
         return null;
     }
 
-    public SemiLease write(Object obj, long duration) {
+    public SemiLease write(Object obj, long durationMs) {
         elements.add(obj);
         return null;
     }

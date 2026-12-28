@@ -33,25 +33,26 @@ public interface SemiSpaceInterface {
      * Write object into tuple space, with a lifetime
      * given in ms.
      *
-     * @param obj      Object to be written into the space
-     * @param duration Lifetime in milliseconds of the written object
+     * @param obj        Object to be written into the space
+     * @param durationMs Lifetime in milliseconds of the written object
      * @return the resulting lease
      */
-    SemiLease write(Object obj, long duration);
+    SemiLease write(Object obj, long durationMs);
 
     /**
      * Read an object from the space, which has matching fields (or getters)
      * with the template
      *
-     * @param template Object of exactly the same type as what
-     *                 is wanted as return value, with zero or more none-null fields or getters.
-     * @param duration How long you are willing to wait for an answer / match.
+     * @param template   Object of exactly the same type as what
+     *                   is wanted as return value, with zero or more none-null fields or getters.
+     * @param timeoutMs  How long you are willing to wait for an answer / match, in milliseconds. If zero or
+     *                   negative, the space is searched once.
      * @return An object when matches the template, or null of none are found.
      */
-    <T> T read(T template, long duration);
+    <T> T read(T template, long timeoutMs);
 
     /**
-     * Same as read, with duration 0
+     * Same as read, with timeoutMs 0
      *
      * @see #read(Object, long)
      */
@@ -62,10 +63,10 @@ public interface SemiSpaceInterface {
      *
      * @see #read(Object, long)
      */
-    <T> T take(T template, long duration);
+    <T> T take(T template, long timeoutMs);
 
     /**
-     * Same as take, with a duration of 0
+     * Same as take, with timeoutMs 0
      *
      * @see #take(Object, long)
      * @see #read(Object, long)
@@ -75,13 +76,13 @@ public interface SemiSpaceInterface {
     /**
      * Register a listener for a particular template search.
      *
-     * @param template Template to be matched.
-     * @param listener Listener to be notified when object with a matching template is found
-     * @param duration How long this particular listener is valid.
+     * @param template   Template to be matched.
+     * @param listener   Listener to be notified when object with a matching template is found
+     * @param durationMs How long this particular listener is valid, in milliseconds.
      * @return An event registration
      */
     SemiEventRegistration notify(Object template,
                                         SemiEventListener<? extends SemiEvent> listener,
-                                        long duration);
+                                        long durationMs);
 
 }

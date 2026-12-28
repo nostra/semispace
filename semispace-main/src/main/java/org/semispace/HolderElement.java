@@ -101,12 +101,13 @@ public class HolderElement implements Iterable<Holder> {
     /**
      * Wait until a holder is added, unless that has happened already.
      *
-     * @param seenId  Value of {@link #getLastAddedId()} from before the caller searched for an element
+     * @param seenId     Value of {@link #getLastAddedId()} from before the caller searched for an element
+     * @param timeoutMs  Maximum wait in milliseconds. Must be larger than 0, as 0 means forever
      */
-    synchronized void waitHolder(long seenId, long timeout) {
+    synchronized void waitHolder(long seenId, long timeoutMs) {
         try {
             if (lastAddedId == seenId) {
-                wait(timeout);
+                wait(timeoutMs);
             }
         } catch (InterruptedException ex) {
             log.warn("InterruptedException ignored: {}", String.valueOf(ex));

@@ -49,8 +49,8 @@ public class ElementLease implements SemiLease {
     /**
      * @see org.semispace.SemiLease#renew(long)
      */
-    public boolean renew(long duration) {
-        return space.renewElement(holder, duration);
+    public boolean renew(long durationMs) {
+        return space.renewElement(holder, durationMs);
     }
 
     public long getHolderId() {

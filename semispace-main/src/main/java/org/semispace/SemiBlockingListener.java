@@ -69,13 +69,14 @@ public class SemiBlockingListener implements SemiEventListener<SemiAvailabilityE
     /**
      * If re-blocking, call reset method first
      *
+     * @param timeoutMs Maximum wait in milliseconds
      * @see #reset()
      */
-    public void block(long msToWait) {
+    public void block(long timeoutMs) {
         latch = new CountDownLatch(1);
         try {
             if (!beenNotified.booleanValue()) {
-                latch.await(msToWait, TimeUnit.MILLISECONDS);
+                latch.await(timeoutMs, TimeUnit.MILLISECONDS);
             }
         } catch (InterruptedException ignore) {
             log.error("Got interrupted exception (which unblocks await)");

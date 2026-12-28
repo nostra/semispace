@@ -74,6 +74,9 @@ import java.util.function.Supplier;
  */
 public class SemiSpace implements SemiSpaceInterface {
 
+    /**
+     * One day in milliseconds
+     */
     public static final long ONE_DAY = 86_400_000L;
     private static final String ADMIN_GROUP_IS_FLAGGED = "adminGroupIsFlagged";
     private static final Logger log = LoggerFactory.getLogger(SemiSpace.class);
@@ -149,11 +152,11 @@ public class SemiSpace implements SemiSpaceInterface {
      * @see org.semispace.SemiSpaceInterface#notify(Object, SemiEventListener, long)
      */
     @Override
-    public SemiEventRegistration notify(Object tmpl, SemiEventListener listener, long duration) {
+    public SemiEventRegistration notify(Object tmpl, SemiEventListener listener, long durationMs) {
         Objects.requireNonNull(tmpl, "Template cannot be null");
         Objects.requireNonNull(listener, "Listener cannot be null");
         Map<String, String> searchProps = retrievePropertiesFromObject(tmpl);
-        return notify(searchProps, listener, duration);
+        return notify(searchProps, listener, durationMs);
     }
 
     /**
@@ -163,15 +166,15 @@ public class SemiSpace implements SemiSpaceInterface {
      * @return a registration object
      * @throws org.semispace.exception.SemiSpaceException if trouble
      */
-    public SemiEventRegistration notify(Map<String, String> searchProps, SemiEventListener<SemiEvent> listener, long duration) {
+    public SemiEventRegistration notify(Map<String, String> searchProps, SemiEventListener<SemiEvent> listener, long durationMs) {
         Objects.requireNonNull(listener, "Listener cannot be null");
         Objects.requireNonNull(searchProps, "Search properties cannot be null");
 
-        if (duration <= 0) {
-            throw new SemiSpaceUsageException("Duration must be greater than 0. It was " + duration);
+        if (durationMs <= 0) {
+            throw new SemiSpaceUsageException("Duration must be greater than 0. It was " + durationMs);
         }
 
-        ListenerHolder holder = new ListenerHolder(listenerId.incrementAndGet(), listener, timeAfter(duration),
+        ListenerHolder holder = new ListenerHolder(listenerId.incrementAndGet(), listener, timeAfter(durationMs),
                 searchProps);
         if (listeners.putIfAbsent(Long.valueOf(holder.getId()), holder) != null) {
             throw new SemiSpaceInternalException("Internal assertion error. Listener map already had element with id " + holder.getId());
@@ -182,9 +185,9 @@ public class SemiSpace implements SemiSpaceInterface {
         return eventRegistration;
     }
 
-    private long timeAfter(long duration) {
+    private long timeAfter(long durationMs) {
         long now = admin.calculateTime();
-        return duration > Long.MAX_VALUE - now ? Long.MAX_VALUE : now + duration;
+        return durationMs > Long.MAX_VALUE - now ? Long.MAX_VALUE : now + durationMs;
     }
 
     /**
@@ -225,10 +228,10 @@ public class SemiSpace implements SemiSpaceInterface {
      * @return The resulting lease
      */
     @Override
-    public SemiLease write(final Object entry, final long leaseTimeMs) {
+    public SemiLease write(final Object entry, final long durationMs) {
         Objects.requireNonNull(entry, "Entry cannot be null");
 
-        WrappedInternalWriter write = new WrappedInternalWriter(entry, leaseTimeMs);
+        WrappedInternalWriter write = new WrappedInternalWriter(entry, durationMs);
 
         Future<?> future = admin.getThreadPool().submit(write);
         Exception exception = null;
@@ -256,7 +259,7 @@ public class SemiSpace implements SemiSpaceInterface {
         return write.getLease();
     }
 
-    private SemiLease writeInternally(Object entry, long leaseTimeMs) {
+    private SemiLease writeInternally(Object entry, long durationMs) {
         Objects.requireNonNull(entry, "Entry cannot be null");
         String entryClassName = entry.getClass().getName();
         if (entry instanceof InternalQuery) {
@@ -264,16 +267,16 @@ public class SemiSpace implements SemiSpaceInterface {
         }
         SerializedObject content = serializer.serialize(entry);
         Map<String, String> searchMap = retrievePropertiesFromObject(entry);
-        return writeToElements(entryClassName, leaseTimeMs, content, searchMap);
+        return writeToElements(entryClassName, durationMs, content, searchMap);
     }
 
     /**
      * This method is public for the benefit of the web services, which shortcuts the writing process.
      * All values are expected to be non-null and valid upon entry.
      */
-    public SemiLease writeToElements(String entryClassName, long leaseTimeMs, SerializedObject content, Map<String, String> searchMap) {
+    public SemiLease writeToElements(String entryClassName, long durationMs, SerializedObject content, Map<String, String> searchMap) {
         // Need to add holder within lock. This indicates that HolderContainer has some thread safety issues
-        Holder holder = elements.addHolder(content, timeAfter(leaseTimeMs), entryClassName, searchMap);
+        Holder holder = elements.addHolder(content, timeAfter(durationMs), entryClassName, searchMap);
 
         SemiLease lease = new ElementLease(holder, this);
         statistics.increaseWrite();
@@ -301,9 +304,9 @@ public class SemiSpace implements SemiSpaceInterface {
 
 
     @Override
-    public <T> T read(T tmpl, long timeout) {
+    public <T> T read(T tmpl, long timeoutMs) {
         Objects.requireNonNull(tmpl, "Template cannot be null");
-        SerializedObject found = findOrWaitLeaseForTemplate(retrievePropertiesFromObject(tmpl), timeout, false);
+        SerializedObject found = findOrWaitLeaseForTemplate(retrievePropertiesFromObject(tmpl), timeoutMs, false);
         return deserialize(found, tmpl);
     }
 
@@ -318,21 +321,20 @@ public class SemiSpace implements SemiSpaceInterface {
     /**
      * Public for the benefit of the webservices interface.
      *
-     * @param timeout          how long to wait in milliseconds. If timeout is zero or negative, query once.
+     * @param timeoutMs        how long to wait in milliseconds. If zero or negative, query once.
      * @param isToTakeTheLease true if the element shall be marked as taken.
      * @return Serialized version of data, if found, or null
      */
-    public SerializedObject findOrWaitLeaseForTemplate(Map<String, String> templateSet, long timeout, boolean isToTakeTheLease) {
-        final long until = timeAfter(timeout);
-        long systime = admin.calculateTime();
+    public SerializedObject findOrWaitLeaseForTemplate(Map<String, String> templateSet, long timeoutMs, boolean isToTakeTheLease) {
+        // Not measured with the clock used for leases, as that may be adjusted while waiting
+        final long start = System.nanoTime();
         String className = templateSet.get("class");
         if (templateSet.get(SemiSpace.ADMIN_GROUP_IS_FLAGGED) != null) {
             className = InternalQuery.class.getName();
         }
         SerializedObject found = null;
-        long subtract = 0;
         do {
-            final long duration = timeout - subtract;
+            final long remainingMs = timeoutMs - elapsedMsSince(start);
             if (isToTakeTheLease) {
                 statistics.increaseBlockingTake();
             } else {
@@ -342,9 +344,9 @@ public class SemiSpace implements SemiSpaceInterface {
             final long seenId = elements.lastAddedId(className);
             found = findLeaseForTemplate(templateSet, isToTakeTheLease);
 
-            if (found == null && duration > 0) {
+            if (found == null && remainingMs > 0) {
                 Thread.yield(); // Need to yield to avoid rare deadlock
-                elements.waitHolder(className, seenId, duration);
+                elements.waitHolder(className, seenId, remainingMs);
             }
             if (isToTakeTheLease) {
                 statistics.decreaseBlockingTake();
@@ -352,12 +354,16 @@ public class SemiSpace implements SemiSpaceInterface {
                 statistics.decreaseBlockingRead();
             }
 
-            final long now = getAdmin().calculateTime();
-            subtract += now - systime;
-            systime = now;
             // An interrupted thread cannot wait, and would otherwise search continuously until the timeout
-        } while (found == null && systime < until && !Thread.currentThread().isInterrupted());
+        } while (found == null && elapsedMsSince(start) < timeoutMs && !Thread.currentThread().isInterrupted());
         return found;
+    }
+
+    /**
+     * @param start Value obtained from System.nanoTime()
+     */
+    private static long elapsedMsSince(long start) {
+        return TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start);
     }
 
     @Override
@@ -417,7 +423,7 @@ public class SemiSpace implements SemiSpaceInterface {
 
         if (needToRetake) {
             // As element ceased to exist during take, I need to try again. The chances of this is rather slim.
-            // Nevertheless, this is needed as the query might have zero in timeout.
+            // Nevertheless, this is needed as the query might have zero in timeoutMs.
             return findLeaseForTemplate(templateSet, isToTakeTheLease);
 
         } else if (found != null) {
@@ -459,9 +465,9 @@ public class SemiSpace implements SemiSpaceInterface {
     }
 
     @Override
-    public <T> T take(T tmpl, long timeout) {
+    public <T> T take(T tmpl, long timeoutMs) {
         Objects.requireNonNull(tmpl, "Template cannot be null");
-        SerializedObject found = findOrWaitLeaseForTemplate(retrievePropertiesFromObject(tmpl), timeout, true);
+        SerializedObject found = findOrWaitLeaseForTemplate(retrievePropertiesFromObject(tmpl), timeoutMs, true);
         return deserialize(found, tmpl);
     }
 
@@ -678,12 +684,12 @@ public class SemiSpace implements SemiSpaceInterface {
         return false;
     }
 
-    protected boolean renewListener(ListenerHolder holder, long duration) {
+    protected boolean renewListener(ListenerHolder holder, long durationMs) {
         boolean success = false;
 
         ListenerHolder listener = listeners.get(Long.valueOf(holder.getId()));
         if (listener != null) {
-            listener.setLiveUntil(timeAfter(duration));
+            listener.setLiveUntil(timeAfter(durationMs));
             // Need to re-get due in order to be certain of liveness.
             success = listeners.get(Long.valueOf(holder.getId())) != null;
         }
@@ -717,13 +723,13 @@ public class SemiSpace implements SemiSpaceInterface {
     }
 
     /**
-     * @return true if the object actually was renewed. (I.e. it exists and got a new timeout.)
+     * @return true if the object actually was renewed. (I.e. it exists and got a new lifetime.)
      */
-    protected boolean renewElement(Holder holder, long duration) {
+    protected boolean renewElement(Holder holder, long durationMs) {
         boolean success = false;
         Holder elem = elements.findById(holder.getId(), holder.getClassName());
         if (elem != null) {
-            elem.setLiveUntil(timeAfter(duration));
+            elem.setLiveUntil(timeAfter(durationMs));
             success = true;
             distributeEvent(new DistributedEvent(elem.getClassName(), new SemiRenewalEvent(
                     elem.getId(), elem.getLiveUntil()), elem.getSearchMap()));
@@ -764,15 +770,15 @@ public class SemiSpace implements SemiSpaceInterface {
     protected class WrappedInternalWriter implements Runnable {
         private Object entry;
 
-        private long leaseTimeMs;
+        private long durationMs;
 
         private Exception exception;
 
         private SemiLease lease;
 
-        protected WrappedInternalWriter(Object entry, long leaseTimeMs) {
+        protected WrappedInternalWriter(Object entry, long durationMs) {
             this.entry = entry;
-            this.leaseTimeMs = leaseTimeMs;
+            this.durationMs = durationMs;
         }
 
         public Exception getException() {
@@ -787,7 +793,7 @@ public class SemiSpace implements SemiSpaceInterface {
         @SuppressWarnings("synthetic-access")
         public void run() {
             try {
-                lease = writeInternally(entry, leaseTimeMs);
+                lease = writeInternally(entry, durationMs);
             } catch (Exception e) {
                 log.debug("Got exception writing object.", e);
                 exception = e;

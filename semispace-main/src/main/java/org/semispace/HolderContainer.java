@@ -217,7 +217,7 @@ public class HolderContainer {
     /**
      * Wait for an element to be added. Returns immediately if one was added after seenId was obtained.
      */
-    void waitHolder(String className, long seenId, long timeout) {
+    void waitHolder(String className, long seenId, long timeoutMs) {
         HolderElement e = null;
         rwl.writeLock().lock();
         try {
@@ -230,7 +230,7 @@ public class HolderContainer {
         } finally {
             rwl.writeLock().unlock();
         }
-        e.waitHolder(seenId, timeout);
+        e.waitHolder(seenId, timeoutMs);
     }
 
     @Override

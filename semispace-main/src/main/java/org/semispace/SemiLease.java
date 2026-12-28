@@ -39,9 +39,10 @@ public interface SemiLease {
     public boolean cancel();
 
     /**
-     * Return true if operation was a success
+     * @param durationMs New lifetime in milliseconds, counted from now
+     * @return true if operation was a success
      */
-    public boolean renew(long duration);
+    public boolean renew(long durationMs);
 
     /**
      * @return holder id for the lease

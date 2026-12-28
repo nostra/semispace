@@ -46,8 +46,8 @@ public class ListenerLease implements SemiLease {
     /**
      * @see org.semispace.SemiLease#renew(long)
      */
-    public boolean renew(long duration) {
-        return space.renewListener(holder, duration);
+    public boolean renew(long durationMs) {
+        return space.renewListener(holder, durationMs);
     }
 
     public long getHolderId() {

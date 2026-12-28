@@ -35,6 +35,9 @@ import java.util.Map;
  */
 public class Holder {
 
+    /**
+     * When the lease ends, in milliseconds since 1970
+     */
     private long liveUntil;
     private SerializedObject content;
     private long id;

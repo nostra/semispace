@@ -30,6 +30,9 @@ import java.util.Map;
  * Holds a reference to the listener, including how long it shall live.
  */
 public class ListenerHolder {
+    /**
+     * When the lease ends, in milliseconds since 1970
+     */
     private long liveUntil;
     private final long id;
     private final SemiEventListener<SemiEvent> listener;

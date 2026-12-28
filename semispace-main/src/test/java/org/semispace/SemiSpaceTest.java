@@ -538,6 +538,34 @@ public class SemiSpaceTest {
         }
     }
 
+    /**
+     * How long to wait must not depend on the time used for leases, which may be adjusted or stand still.
+     */
+    @Test
+    public void testReadTimesOutWhenTimeOfLeasesStandsStill() throws Exception {
+        final long now = System.currentTimeMillis();
+        SemiSpaceAdminInterface originalAdmin = space.getAdmin();
+        ExecutorService executor = Executors.newSingleThreadExecutor();
+        space.setAdmin(new SemiSpaceAdmin(space, space.getSerializer()) {
+            @Override
+            public long calculateTime() {
+                return now;
+            }
+
+            @Override
+            public boolean hasBeenInitialized() {
+                return true;
+            }
+        });
+        try {
+            Future<AlternateHolder> read = executor.submit(() -> space.read(alternateHolder("absent"), 100));
+            assertNull(read.get(2, TimeUnit.SECONDS));
+        } finally {
+            executor.shutdownNow();
+            space.setAdmin(originalAdmin);
+        }
+    }
+
     private static AlternateHolder alternateHolder(String fieldA) {
         AlternateHolder holder = new AlternateHolder();
         holder.fieldA = fieldA;

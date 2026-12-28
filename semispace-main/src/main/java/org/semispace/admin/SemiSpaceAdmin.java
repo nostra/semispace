@@ -225,11 +225,11 @@ public class SemiSpaceAdmin implements SemiSpaceAdminInterface {
 
         IdentifyAdminQuery masterFound = null;
         IdentifyAdminQuery answer = null;
-        long waitFor = 750;
+        long timeoutMs = 750;
         do {
-            answer = space.take(iaq, waitFor);
+            answer = space.take(iaq, timeoutMs);
             // When the first answer has arrived, the others, if any, should come close behind.
-            waitFor = 250;
+            timeoutMs = 250;
             if (answer != null) {
                 admins.add(answer);
                 if (Boolean.TRUE.equals(answer.amIAdmin)) {
@@ -256,16 +256,16 @@ public class SemiSpaceAdmin implements SemiSpaceAdminInterface {
      * @return Time it took in ms for an answer to be obtained.
      */
     private long fireUpConnection() {
-        long bench = System.currentTimeMillis();
+        long start = System.nanoTime();
         NameValueQuery nvq = new NameValueQuery();
         nvq.name = "Internal admin query";
-        nvq.value = "Dummy-value in order to be (quite) unique [" + bench + "]";
+        nvq.value = "Dummy-value in order to be (quite) unique [" + start + "]";
         space.write(nvq, SemiSpace.ONE_DAY);
         nvq = space.take(nvq, 1000);
         if (nvq == null) {
             throw new AssertionError("Unable to retrieve query which is designed to kickstart space.");
         }
-        return System.currentTimeMillis() - bench;
+        return TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start);
     }
 
     /**
