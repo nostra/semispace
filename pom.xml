@@ -520,6 +520,7 @@
     -->
     <modules>
         <module>semispace-spi</module>
+        <module>semispace-serializer-jackson</module>
         <module>semispace-main</module>
     </modules>
 

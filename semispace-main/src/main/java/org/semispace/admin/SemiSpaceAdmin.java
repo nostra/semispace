@@ -31,9 +31,9 @@ import org.semispace.Holder;
 import org.semispace.NameValueQuery;
 import org.semispace.SemiSpace;
 import org.semispace.SemiSpaceInterface;
-import org.semispace.SemiSpaceSerializer;
 import org.semispace.event.SemiAvailabilityEvent;
 import org.semispace.exception.SemiSpaceInternalException;
+import org.semispace.spi.SemiSpaceSerializer;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -90,7 +90,7 @@ public class SemiSpaceAdmin implements SemiSpaceAdminInterface {
         this.periodicHarvest = new PeriodicHarvest(this);
         this.serializer = serializer;
         if ( this.serializer == null ) {
-            throw new SemiSpaceInternalException("SemiSpaceSerializer must be non-null");
+            throw new SemiSpaceInternalException("SpaceSerializer must be non-null");
         }
     }
 
@@ -363,7 +363,7 @@ public class SemiSpaceAdmin implements SemiSpaceAdminInterface {
             if (InternalQuery.class.getName().equals(event.getHolderClassName()) && space instanceof SemiSpace) {
                 Holder holder = ((SemiSpace) space).readHolderById(event.getEvent().getId());
                 if (holder != null) {
-                    notifyAboutInternalQuery((InternalQuery) serializer.xmlToObject(holder.getXml()));
+                    notifyAboutInternalQuery(serializer.deserialize(holder.getContent(), InternalQuery.class));
                 }
             }
         }

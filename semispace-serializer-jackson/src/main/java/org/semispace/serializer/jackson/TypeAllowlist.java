@@ -18,7 +18,7 @@
  * Description:  See javadoc below
  */
 
-package org.semispace;
+package org.semispace.serializer.jackson;
 
 import module java.base;
 

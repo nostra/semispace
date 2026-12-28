@@ -31,6 +31,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import org.junit.jupiter.api.Test;
+import org.semispace.spi.SerializedObject;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -140,7 +141,7 @@ public class HolderContainerTest {
     }
 
     private Holder createHolder() {
-        Holder holder = new Holder("<x>dummy-" + id + "</x>", System.currentTimeMillis() + (60 * 60 * 1000), "junit", id, null);
+        Holder holder = new Holder(new SerializedObject("junit", "dummy-" + id), System.currentTimeMillis() + (60 * 60 * 1000), "junit", id, null);
         id++;
         return holder;
     }
@@ -249,7 +250,7 @@ public class HolderContainerTest {
         Thread remover = new Thread(() -> {
             for (int i = 0; i < 200_000; i++) {
                 String group = "removed-" + i % 10;
-                hc.addHolder(new Holder("<x/>", Long.MAX_VALUE, group, -1000L - i, null));
+                hc.addHolder(new Holder(new SerializedObject("junit", "{}"), Long.MAX_VALUE, group, -1000L - i, null));
                 hc.removeHolderById(-1000L - i, group);
             }
             done.set(true);

@@ -14,15 +14,10 @@
  * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
  * See the License for the specific language governing permissions and
  * limitations under the License.
- *
- * Description:  See javadoc below
  */
 
-package org.semispace;
+package org.semispace.serializer.jackson;
 
-public interface SemiSpaceSerializer {
-
-    String objectToXml(Object obj);
-
-    Object xmlToObject(String xml);
+/// Has a payload of any type, in the same way as an actor message.
+public record Envelope(Object payload) {
 }

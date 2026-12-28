@@ -65,14 +65,16 @@
         -->
 
         <dependency>
-            <groupId>tools.jackson.core</groupId>
-            <artifactId>jackson-databind</artifactId>
+            <groupId>org.semispace</groupId>
+            <artifactId>semispace-serializer-jackson</artifactId>
+            <version>${project.version}</version>
+            <scope>test</scope>
         </dependency>
 
         <dependency>
             <groupId>tools.jackson.dataformat</groupId>
             <artifactId>jackson-dataformat-xml</artifactId>
-            <optional>true</optional>
+            <scope>test</scope>
         </dependency>
 
         <dependency>
@@ -115,7 +117,6 @@
                 <artifactId>maven-surefire-plugin</artifactId>
                 <configuration>
                     <argLine>
-                        --add-opens org.semispace/org.example=tools.jackson.databind
                         --add-opens org.semispace/org.semispace.actor.example=tools.jackson.databind
                         --add-opens org.semispace/org.semispace.actor.fanout=org.junit.platform.commons
                         --add-opens org.semispace/org.semispace.actor=tools.jackson.databind
@@ -125,6 +126,7 @@
                         --add-opens org.semispace/org.semispace=org.junit.platform.commons
                         --add-opens org.semispace/org.semispace=tools.jackson.databind
                         --add-reads org.semispace=org.junit.jupiter.api
+                        --add-reads org.semispace=org.semispace.serializer.jackson,tools.jackson.core,tools.jackson.databind
                     </argLine>
                 </configuration>
             </plugin>

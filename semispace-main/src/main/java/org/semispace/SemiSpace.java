@@ -37,6 +37,8 @@ import org.semispace.event.SemiTakenEvent;
 import org.semispace.exception.SemiSpaceInternalException;
 import org.semispace.exception.SemiSpaceObjectException;
 import org.semispace.exception.SemiSpaceUsageException;
+import org.semispace.spi.SemiSpaceSerializer;
+import org.semispace.spi.SerializedObject;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -54,6 +56,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Map.Entry;
 import java.util.Objects;
+import java.util.ServiceLoader;
 import java.util.Set;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.ConcurrentHashMap;
@@ -63,6 +66,7 @@ import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.function.Supplier;
 
 /**
  * A tuple space implementation. This is
@@ -100,28 +104,39 @@ public class SemiSpace implements SemiSpaceInterface {
         setAdmin(new SemiSpaceAdmin(this, this.serializer));
     }
 
-    private static SemiSpaceSerializer resolveSerializer() {
-        try {
-            Class.forName("tools.jackson.databind.ObjectMapper", false, SemiSpace.class.getClassLoader());
-            return JacksonSerializer.jacksonSerializerFactory(true);
-
-        } catch (ClassNotFoundException e) {
-            // TODO Fallback to older jackson
-            log.error("tools.jackson.databind.ObjectMapper serializer not found.");
-            throw new SemiSpaceInternalException("Jackson serializer not found.", e);
+    private static SemiSpaceSerializer findSerializer() {
+        List<ServiceLoader.Provider<SemiSpaceSerializer>> providers = ServiceLoader.load(SemiSpaceSerializer.class).stream().toList();
+        if (providers.isEmpty()) {
+            throw new SemiSpaceUsageException("No serializer found. Add a dependency which has one, such as " +
+                    "semispace-serializer-jackson, or supply it to retrieveSpace.");
         }
+        if (providers.size() > 1) {
+            throw new SemiSpaceUsageException("Found several serializers. Supply the one to use to retrieveSpace. Found: " +
+                    providers.stream().map(provider -> provider.type().getName()).toList());
+        }
+        return providers.getFirst().get();
     }
 
     /**
+     * The first call creates the space, with the serializer found among the dependencies of the application.
+     *
      * @return Return the space
      */
     public static synchronized SemiSpaceInterface retrieveSpace() {
-        return retrieveSpace(resolveSerializer());
+        return retrieveOrCreate(SemiSpace::findSerializer);
     }
 
+    /**
+     * @param serializer Only used by the first call, which creates the space
+     * @return Return the space
+     */
     public static synchronized SemiSpaceInterface retrieveSpace(SemiSpaceSerializer serializer) {
+        return retrieveOrCreate(() -> serializer);
+    }
+
+    private static SemiSpaceInterface retrieveOrCreate(Supplier<SemiSpaceSerializer> serializer) {
         if (instance == null) {
-            instance = new SemiSpace(serializer);
+            instance = new SemiSpace(serializer.get());
         }
         if (!instance.admin.hasBeenInitialized()) {
             instance.admin.performInitialization();
@@ -193,7 +208,7 @@ public class SemiSpace implements SemiSpaceInterface {
         for (SemiEventListener notify : toNotify) {
             try {
                 notify.notify(event);
-            } catch (ClassCastException ignored) {
+            } catch (ClassCastException _) {
                 // Sadly enough, I need to ignore this due to type erasure.
             } catch (RuntimeException e) {
                 log.error("Listener {} failed. Continuing with the other listeners.", notify.getClass().getName(), e);
@@ -232,8 +247,7 @@ public class SemiSpace implements SemiSpaceInterface {
         }
 
         if (write.getException() != null || exception != null) {
-            String error = " Writing object (of type " + entry.getClass().getName()
-                    + ") to space gave exception. XML version: " + serializer.objectToXml(entry);
+            String error = "Writing object (of type " + entry.getClass().getName() + ") to space gave exception.";
             if (write.getException() != null) {
                 exception = write.getException();
             }
@@ -248,18 +262,18 @@ public class SemiSpace implements SemiSpaceInterface {
         if (entry instanceof InternalQuery) {
             entryClassName = InternalQuery.class.getName();
         }
-        String xml = serializer.objectToXml(entry);
+        SerializedObject content = serializer.serialize(entry);
         Map<String, String> searchMap = retrievePropertiesFromObject(entry);
-        return writeToElements(entryClassName, leaseTimeMs, xml, searchMap);
+        return writeToElements(entryClassName, leaseTimeMs, content, searchMap);
     }
 
     /**
      * This method is public for the benefit of the web services, which shortcuts the writing process.
      * All values are expected to be non-null and valid upon entry.
      */
-    public SemiLease writeToElements(String entryClassName, long leaseTimeMs, String xml, Map<String, String> searchMap) {
+    public SemiLease writeToElements(String entryClassName, long leaseTimeMs, SerializedObject content, Map<String, String> searchMap) {
         // Need to add holder within lock. This indicates that HolderContainer has some thread safety issues
-        Holder holder = elements.addHolder(xml, timeAfter(leaseTimeMs), entryClassName, searchMap);
+        Holder holder = elements.addHolder(content, timeAfter(leaseTimeMs), entryClassName, searchMap);
 
         SemiLease lease = new ElementLease(holder, this);
         statistics.increaseWrite();
@@ -289,8 +303,16 @@ public class SemiSpace implements SemiSpaceInterface {
     @Override
     public <T> T read(T tmpl, long timeout) {
         Objects.requireNonNull(tmpl, "Template cannot be null");
-        String found = findOrWaitLeaseForTemplate(retrievePropertiesFromObject(tmpl), timeout, false);
-        return (T) serializer.xmlToObject(found);
+        SerializedObject found = findOrWaitLeaseForTemplate(retrievePropertiesFromObject(tmpl), timeout, false);
+        return deserialize(found, tmpl);
+    }
+
+    /**
+     * @param tmpl An element only matches a template of its own class, which therefore is the class of the result
+     */
+    @SuppressWarnings("unchecked")
+    private <T> T deserialize(SerializedObject found, T tmpl) {
+        return found == null ? null : serializer.deserialize(found, (Class<T>) tmpl.getClass());
     }
 
     /**
@@ -298,16 +320,16 @@ public class SemiSpace implements SemiSpaceInterface {
      *
      * @param timeout          how long to wait in milliseconds. If timeout is zero or negative, query once.
      * @param isToTakeTheLease true if the element shall be marked as taken.
-     * @return XML version of data, if found, or null
+     * @return Serialized version of data, if found, or null
      */
-    public String findOrWaitLeaseForTemplate(Map<String, String> templateSet, long timeout, boolean isToTakeTheLease) {
+    public SerializedObject findOrWaitLeaseForTemplate(Map<String, String> templateSet, long timeout, boolean isToTakeTheLease) {
         final long until = timeAfter(timeout);
         long systime = admin.calculateTime();
         String className = templateSet.get("class");
         if (templateSet.get(SemiSpace.ADMIN_GROUP_IS_FLAGGED) != null) {
             className = InternalQuery.class.getName();
         }
-        String found = null;
+        SerializedObject found = null;
         long subtract = 0;
         do {
             final long duration = timeout - subtract;
@@ -345,9 +367,9 @@ public class SemiSpace implements SemiSpaceInterface {
     }
 
     /**
-     * @return Xml version of found object
+     * @return Serialized version of found object
      */
-    private String findLeaseForTemplate(Map<String, String> templateSet, boolean isToTakeTheLease) {
+    private SerializedObject findLeaseForTemplate(Map<String, String> templateSet, boolean isToTakeTheLease) {
         // Read all elements until element is found. Side effect is to generate eviction list.
         if (templateSet.get("class") == null) {
             throw new SemiSpaceObjectException("Did not expect classname to be null");
@@ -412,7 +434,7 @@ public class SemiSpace implements SemiSpaceInterface {
             }
         }
         if (found != null) {
-            return found.getXml();
+            return found.getContent();
         }
         return null;
     }
@@ -439,8 +461,8 @@ public class SemiSpace implements SemiSpaceInterface {
     @Override
     public <T> T take(T tmpl, long timeout) {
         Objects.requireNonNull(tmpl, "Template cannot be null");
-        String found = findOrWaitLeaseForTemplate(retrievePropertiesFromObject(tmpl), timeout, true);
-        return (T) serializer.xmlToObject(found);
+        SerializedObject found = findOrWaitLeaseForTemplate(retrievePropertiesFromObject(tmpl), timeout, true);
+        return deserialize(found, tmpl);
     }
 
     @Override
@@ -686,8 +708,6 @@ public class SemiSpace implements SemiSpaceInterface {
             } else {
                 semiEvent = new SemiExpirationEvent(elem.getId());
             }
-            //log.debug("Notifying about "+(isTake?"take":"expiration")+" of element with id "+semiEvent.getId());
-            //notifyListeners(new EventDistributor(elem.getClassName(), semiEvent, elem.getSearchMap()));
             distributeEvent(new DistributedEvent(elem.getClassName(), semiEvent,
                     elem.getSearchMap()));
 

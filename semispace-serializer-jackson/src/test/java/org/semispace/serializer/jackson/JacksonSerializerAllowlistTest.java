@@ -18,7 +18,7 @@
  * Description:  See javadoc below
  */
 
-package org.semispace;
+package org.semispace.serializer.jackson;
 
 import module java.base;
 
@@ -27,9 +27,9 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
 
-import org.semispace.actor.ActorMessage;
 import org.semispace.exception.SemiSpaceObjectException;
 import org.semispace.exception.SemiSpaceUsageException;
+import org.semispace.spi.SerializedObject;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -60,12 +60,9 @@ class JacksonSerializerAllowlistTest {
     @ParameterizedTest
     @MethodSource("unconfigured")
     void semiSpacePayloadIsAllowedByDefault(JacksonSerializer serializer) {
-        var query = new NameValueQuery();
-        query.name = "a";
+        var payload = new SerializedObject("a", "b");
 
-        var read = (NameValueQuery) payloadThrough(serializer, query);
-
-        assertEquals("a", read.name);
+        assertEquals(payload, payloadThrough(serializer, payload));
     }
 
     @ParameterizedTest
@@ -77,31 +74,31 @@ class JacksonSerializerAllowlistTest {
     @ParameterizedTest
     @MethodSource("unconfigured")
     void applicationClassCanBeStoredByDefault(JacksonSerializer serializer) {
-        assertEquals(ORDER, serializer.xmlToObject(serializer.objectToXml(ORDER)));
+        assertEquals(ORDER, serializer.deserialize(serializer.serialize(ORDER), Order.class));
     }
 
     @ParameterizedTest
     @MethodSource("allowingApplication")
     void applicationClassIsAccepted_whenPackageIsAllowed(JacksonSerializer serializer) {
         assertEquals(ORDER, payloadThrough(serializer, ORDER));
-        assertEquals(ORDER, serializer.xmlToObject(serializer.objectToXml(ORDER)));
+        assertEquals(ORDER, serializer.deserialize(serializer.serialize(ORDER), Order.class));
     }
 
     @ParameterizedTest
     @MethodSource("allowingSomethingElse")
     void applicationClassIsRefused_whenOnlyOtherPackagesAreAllowed(JacksonSerializer serializer) {
         assertRefused(() -> payloadThrough(serializer, ORDER));
-        assertRefused(() -> serializer.xmlToObject(serializer.objectToXml(ORDER)));
+        assertRefused(() -> serializer.deserialize(serializer.serialize(ORDER), Order.class));
     }
 
     @Test
     void dangerousJdkTypeIsRefused() {
-        var forged = """
-            {"className":"org.semispace.actor.ActorMessage","payload":"{\\"payload\\":[\\"java.lang.ProcessBuilder\\",{}]}"}
-            """;
+        var forged = new SerializedObject(Envelope.class.getName(), """
+            {"payload":["java.lang.ProcessBuilder",{}]}
+            """);
 
         var refusal = assertThrows(SemiSpaceObjectException.class,
-            () -> JacksonSerializer.jacksonSerializerFactory(true).xmlToObject(forged));
+            () -> JacksonSerializer.jacksonSerializerFactory(true).deserialize(forged, Envelope.class));
 
         assertTrue(refusal.getMessage().contains("java.lang.ProcessBuilder"), refusal::getMessage);
     }
@@ -113,9 +110,7 @@ class JacksonSerializerAllowlistTest {
     }
 
     private static Object payloadThrough(JacksonSerializer serializer, Object payload) {
-        var message = new ActorMessage();
-        message.setPayload(payload);
-        return ((ActorMessage) serializer.xmlToObject(serializer.objectToXml(message))).getPayload();
+        return serializer.deserialize(serializer.serialize(new Envelope(payload)), Envelope.class).payload();
     }
 
     private static void assertRefused(Supplier<Object> read) {

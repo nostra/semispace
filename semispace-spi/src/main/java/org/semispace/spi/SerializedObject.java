@@ -24,7 +24,7 @@ import static java.util.Objects.requireNonNull;
 /// document, and a serializer can refuse a type before its class is loaded.
 ///
 /// @param type    Class name of the serialized object
-/// @param content The object, in the format given by [SpaceSerializer#mediaType()]
+/// @param content The object, in the format given by [SemiSpaceSerializer#mediaType()]
 public record SerializedObject(String type, String content) {
 
     public SerializedObject {

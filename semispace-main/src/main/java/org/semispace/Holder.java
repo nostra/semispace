@@ -26,6 +26,8 @@
 
 package org.semispace;
 
+import org.semispace.spi.SerializedObject;
+
 import java.util.Map;
 
 /**
@@ -34,7 +36,7 @@ import java.util.Map;
 public class Holder {
 
     private long liveUntil;
-    private String xml;
+    private SerializedObject content;
     private long id;
     private Map<String, String> searchMap;
     private String className;
@@ -43,16 +45,16 @@ public class Holder {
         return this.id;
     }
 
-    public Holder(String xml, long liveUntil, String className, long id, Map<String, String> map) {
-        this.xml = xml;
+    public Holder(SerializedObject content, long liveUntil, String className, long id, Map<String, String> map) {
+        this.content = content;
         this.liveUntil = liveUntil;
         this.id = id;
         this.searchMap = map;
         this.className = className;
     }
 
-    public String getXml() {
-        return this.xml;
+    public SerializedObject getContent() {
+        return this.content;
     }
 
     public synchronized long getLiveUntil() {

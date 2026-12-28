@@ -15,21 +15,42 @@ https://central.sonatype.com/artifact/org.apache.maven/apache-maven/versions
 
 SemiSpace is distributed on Maven Central: https://central.sonatype.com/search?q=semispace-main.semispace.org
 
-### Jackson packages for serialization
+### Serialization
 
-Serialization is now performed with [jackson](https://github.com/fasterxml/jackson), which currently gets
-pulled in transitively. If you want to serialize to XML, you need the
-extra dependency:
+Serialization is done by a separate module, which you need to add. `semispace-serializer-jackson` uses
+[jackson](https://github.com/fasterxml/jackson), and is found automatically:
 
 ```xml
     <dependencies>
+        <dependency>
+            <groupId>org.semispace</groupId>
+            <artifactId>semispace-main</artifactId>
+            <version>2.1.0</version>
+        </dependency>
+        <dependency>
+            <groupId>org.semispace</groupId>
+            <artifactId>semispace-serializer-jackson</artifactId>
+            <version>2.1.0</version>
+        </dependency>
         <!-- Only needed if serializing to XML -->
         <dependency>
             <groupId>tools.jackson.dataformat</groupId>
             <artifactId>jackson-dataformat-xml</artifactId>
+            <version>3.3.1</version>
         </dependency>
     </dependencies>
 ```
+
+You can also make a serializer of your own, by implementing `org.semispace.spi.SemiSpaceSerializer`. Supply it to
+`SemiSpace.retrieveSpace(..)`, or register it as a Java service.
+
+#### Upgrading from 2.0.x
+
+* Add the dependency `semispace-serializer-jackson`.
+* Import `JacksonSerializer` from `org.semispace.serializer.jackson`.
+* If your application is a Java module, and mentions `JacksonSerializer`, it also needs
+  `requires org.semispace.serializer.jackson`.
+* `SemiSpaceSerializer` is moved to the package `org.semispace.spi`, and has new methods.
 
 ### Allowing your own classes as actor payload
 

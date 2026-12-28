@@ -72,9 +72,8 @@ public class ActorTest {
         space.write(msg, 3600 * 24 * 1000);
         ActorMessage match = space.takeIfExists(template);
 
-        assertNull(match, "The take template should not match any element in space. Template: \n" +
-                space.getSerializer().objectToXml(template) + "\n... should not match match...\n" +
-                space.getSerializer().objectToXml(match));
+        assertNull(match, "The take template should not match any element in space. Template: " +
+                space.getSerializer().serialize(template));
         assertNotNull(space.takeIfExists(msg));
 
     }

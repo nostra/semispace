@@ -19,7 +19,7 @@
 package org.semispace.spi;
 
 /// Converts between objects and the form they have in a [SpaceStorage]. Implementations must be thread safe.
-public interface SpaceSerializer {
+public interface SemiSpaceSerializer {
 
     /// @throws org.semispace.exception.SemiSpaceObjectException If the object cannot be serialized
     SerializedObject serialize(Object object);
@@ -28,10 +28,8 @@ public interface SpaceSerializer {
     /// before the object is created. An implementation which limits the permitted types must check
     /// [SerializedObject#type()] before the class is loaded.
     ///
-    /// The class should be loaded with the class loader of the expected class, as the serializer may be in a module
-    /// which does not know the classes of the application.
-    ///
-    /// @param expected Class of the result, or a supertype. Use `Object.class` if nothing is known about it.
+    /// @param expected Class of the result, or a supertype. The class loader of the expected class must know the result,
+    ///                 so `Object.class` cannot be used for the classes of an application.
     /// @throws org.semispace.exception.SemiSpaceObjectException If the type is unknown, refused or not of the expected
     ///                                                          class, or if the content is invalid
     <T> T deserialize(SerializedObject serialized, Class<T> expected);

@@ -27,6 +27,8 @@ import org.semispace.actor.ActorManifest;
 import org.semispace.actor.ActorMessage;
 import org.semispace.actor.example.Ping;
 import org.semispace.actor.example.Pong;
+import org.semispace.serializer.jackson.JacksonSerializer;
+import org.semispace.spi.SerializedObject;
 import static tools.jackson.core.StreamReadFeature.INCLUDE_SOURCE_IN_LOCATION;
 import tools.jackson.databind.DefaultTyping;
 import tools.jackson.databind.ObjectMapper;
@@ -38,25 +40,24 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * In order to test some jackson serializer settings
+ * Serialization of the actor messages with jackson
  */
 class JacksonSerializerTest {
     private JacksonSerializer jackson = JacksonSerializer.jacksonSerializerFactory(true);
 
     @Test
-    void objectToXml() {
-        var str = """
-                {"className":"org.semispace.actor.ActorManifest","payload":"{\\"holderId\\":8,\\"originatorId\\":6}"}
-                """.stripIndent();
-        ActorManifest actorManifest = (ActorManifest) jackson.xmlToObject(str);
+    void deserialize() {
+        var serialized = new SerializedObject("org.semispace.actor.ActorManifest", """
+                {"holderId":8,"originatorId":6}
+                """);
+        ActorManifest actorManifest = jackson.deserialize(serialized, ActorManifest.class);
         assertNotNull( actorManifest );
     }
 
     @Test
-    void xmlToObject() {
+    void serializeAndDeserialize() {
         ActorManifest am = new ActorManifest(123L, 456L);
-        var str = jackson.objectToXml(am);
-        ActorManifest read = (ActorManifest) jackson.xmlToObject(str);
+        ActorManifest read = jackson.deserialize(jackson.serialize(am), ActorManifest.class);
         assertEquals( am.getHolderId(), read.getHolderId());
         assertEquals( am.getOriginatorId(), read.getOriginatorId());
     }
@@ -67,9 +68,9 @@ class JacksonSerializerTest {
         msg.setOriginatorId(1L);
         msg.setAddress(2L);
         msg.setPayload(new Pong());
-        var str = jackson.objectToXml(msg);
-        assertEquals("{\"className\":\"org.semispace.actor.ActorMessage\",\"payload\":\"{\\\"address\\\":2,\\\"originatorId\\\":1,\\\"payload\\\":[\\\"org.semispace.actor.example.Pong\\\",{}]}\"}",
-                str);
+        assertEquals(new SerializedObject("org.semispace.actor.ActorMessage", """
+                {"address":2,"originatorId":1,"payload":["org.semispace.actor.example.Pong",{}]}"""),
+                jackson.serialize(msg));
     }
 
     @Test

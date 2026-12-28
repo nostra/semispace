@@ -12,6 +12,10 @@
 *----------------------------------+------------+
 | New module semispace-spi | Contracts for serialization and storage. Contains the package org.semispace.exception, which has the same name as before |
 *----------------------------------+------------+
+| New module semispace-serializer-jackson | <<Must be added as a dependency.>> JacksonSerializer is moved to the package org.semispace.serializer.jackson |
+*----------------------------------+------------+
+| SemiSpaceSerializer is moved to org.semispace.spi, and has new methods | The type is kept apart from the content, and methods in SemiSpace and Holder use SerializedObject instead of an XML string |
+*----------------------------------+------------+
 
 2.0.2-SNAPSHOT
 

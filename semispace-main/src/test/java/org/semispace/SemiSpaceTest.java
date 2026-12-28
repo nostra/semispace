@@ -42,6 +42,7 @@ import org.semispace.admin.SemiSpaceAdminInterface;
 import org.semispace.event.SemiAvailabilityEvent;
 import org.semispace.event.SemiEvent;
 import org.semispace.exception.SemiSpaceUsageException;
+import org.semispace.serializer.jackson.JacksonSerializer;
 
 import java.util.ArrayList;
 import java.util.HashSet;

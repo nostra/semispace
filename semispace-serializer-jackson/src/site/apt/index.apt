@@ -1,0 +1,6 @@
+        -----
+        semispace-serializer-jackson
+        -----
+
+ Serializes the objects in a space with Jackson, as JSON or XML. It is found automatically when it
+ is among your dependencies.

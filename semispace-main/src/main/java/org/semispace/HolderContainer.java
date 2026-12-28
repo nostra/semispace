@@ -28,6 +28,7 @@ package org.semispace;
 
 import org.semispace.exception.SemiSpaceObjectException;
 import org.semispace.exception.SemiSpaceUsageException;
+import org.semispace.spi.SerializedObject;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -128,7 +129,7 @@ public class HolderContainer {
                 throw new SemiSpaceUsageException("Illegal to add null");
             }
             if (add.getClassName() == null) {
-                throw new SemiSpaceObjectException("Need classname in holder with contents " + add.getXml());
+                throw new SemiSpaceObjectException("Need classname in holder with contents " + add.getContent());
             }
             HolderElement head = heads.get(add.getClassName());
             if (head == null) {
@@ -193,10 +194,10 @@ public class HolderContainer {
                 .toArray(Long[]::new);
     }
 
-    public Holder addHolder(String xml, long liveUntil, String entryClassName, Map<String, String> searchMap) {
+    public Holder addHolder(SerializedObject content, long liveUntil, String entryClassName, Map<String, String> searchMap) {
         // Methods used herein are thread safe, and therefore no reason to lock at this point.
         long holderId = incrementReturnNextId();
-        Holder holder = new Holder(xml, liveUntil, entryClassName, holderId, searchMap);
+        Holder holder = new Holder(content, liveUntil, entryClassName, holderId, searchMap);
         addHolder(holder);
         return holder;
     }
