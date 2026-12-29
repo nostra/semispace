@@ -39,7 +39,9 @@ import org.semispace.exception.SemiSpaceObjectException;
 import org.semispace.exception.SemiSpaceUsageException;
 import org.semispace.spi.SemiSpaceSerializer;
 import org.semispace.spi.SerializedObject;
+import org.semispace.spi.SpaceStorage;
 import org.semispace.spi.StorageEvent;
+import org.semispace.spi.StoredEntry;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -47,16 +49,17 @@ import java.io.Serializable;
 import java.lang.reflect.Field;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
-import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.Map.Entry;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.ServiceLoader;
 import java.util.Set;
 import java.util.concurrent.CancellationException;
@@ -97,67 +100,87 @@ public class SemiSpace implements SemiSpaceInterface {
     private static SemiSpace instance = null;
     private final AtomicLong listenerId = new AtomicLong();
     private final SemiSpaceStatistics statistics;
-    private final HolderContainer elements;
+    private final SpaceStorage storage;
     private final Set<Waiter> waiters = ConcurrentHashMap.newKeySet();
     private transient Map<Long, ListenerHolder> listeners;
     private transient SemiSpaceAdminInterface admin;
     private transient SemiSpaceSerializer serializer;
 
 
-    private SemiSpace(SemiSpaceSerializer serializer) {
-        this(serializer, null, new HolderContainer());
+    private SemiSpace(SemiSpaceSerializer serializer, SpaceStorage storage) {
+        this(serializer, null, storage);
         setAdmin(new SemiSpaceAdmin(this, this.serializer));
     }
 
     /**
      * For the benefit of tests, which need spaces that are separate from the regular one.
      *
-     * @param admin    Must have been initialized
-     * @param elements Spaces with the same elements act as one distributed space, where listeners are notified of
-     *                 what happens in all of them.
+     * @param admin   Must have been initialized
+     * @param storage Spaces with the same storage act as one distributed space, where listeners are notified of what
+     *                happens in all of them.
      */
-    SemiSpace(SemiSpaceSerializer serializer, SemiSpaceAdminInterface admin, HolderContainer elements) {
-        this.elements = elements;
+    SemiSpace(SemiSpaceSerializer serializer, SemiSpaceAdminInterface admin, SpaceStorage storage) {
+        this.storage = Objects.requireNonNull(storage, "Storage cannot be null");
         listeners = new ConcurrentHashMap<>();
         statistics = new SemiSpaceStatistics();
         this.serializer = serializer;
         this.admin = admin;
-        elements.subscribe(this::receiveEvent);
+        storage.subscribe(this::receiveEvent);
     }
 
     private static SemiSpaceSerializer findSerializer() {
-        List<ServiceLoader.Provider<SemiSpaceSerializer>> providers = ServiceLoader.load(SemiSpaceSerializer.class).stream().toList();
+        return findService(SemiSpaceSerializer.class, ServiceLoader.load(SemiSpaceSerializer.class), "semispace-serializer-jackson");
+    }
+
+    private static SpaceStorage findStorage() {
+        return findService(SpaceStorage.class, ServiceLoader.load(SpaceStorage.class), "semispace-storage-memory");
+    }
+
+    private static <T> T findService(Class<T> service, ServiceLoader<T> loader, String example) {
+        List<ServiceLoader.Provider<T>> providers = loader.stream().toList();
         if (providers.isEmpty()) {
-            throw new SemiSpaceUsageException("No serializer found. Add a dependency which has one, such as " +
-                    "semispace-serializer-jackson, or supply it to retrieveSpace.");
+            throw new SemiSpaceUsageException("No " + service.getSimpleName() + " found. Add a dependency which has one, such as " +
+                    example + ", or supply it to retrieveSpace.");
         }
         if (providers.size() > 1) {
-            throw new SemiSpaceUsageException("Found several serializers. Supply the one to use to retrieveSpace. Found: " +
+            throw new SemiSpaceUsageException("Found several of " + service.getSimpleName() + ". Supply the one to use to retrieveSpace. Found: " +
                     providers.stream().map(provider -> provider.type().getName()).toList());
         }
         return providers.getFirst().get();
     }
 
     /**
-     * The first call creates the space, with the serializer found among the dependencies of the application.
+     * The first call creates the space, with the serializer and the storage found among the dependencies of the
+     * application.
      *
      * @return Return the space
      */
     public static synchronized SemiSpaceInterface retrieveSpace() {
-        return retrieveOrCreate(SemiSpace::findSerializer);
+        return retrieveOrCreate(() -> new SemiSpace(findSerializer(), findStorage()));
     }
 
     /**
+     * The storage is found among the dependencies of the application.
+     *
      * @param serializer Only used by the first call, which creates the space
      * @return Return the space
      */
     public static synchronized SemiSpaceInterface retrieveSpace(SemiSpaceSerializer serializer) {
-        return retrieveOrCreate(() -> serializer);
+        return retrieveOrCreate(() -> new SemiSpace(serializer, findStorage()));
     }
 
-    private static SemiSpaceInterface retrieveOrCreate(Supplier<SemiSpaceSerializer> serializer) {
+    /**
+     * @param serializer Only used by the first call, which creates the space
+     * @param storage    Only used by the first call. Decides when elements expire
+     * @return Return the space
+     */
+    public static synchronized SemiSpaceInterface retrieveSpace(SemiSpaceSerializer serializer, SpaceStorage storage) {
+        return retrieveOrCreate(() -> new SemiSpace(serializer, storage));
+    }
+
+    private static SemiSpaceInterface retrieveOrCreate(Supplier<SemiSpace> creator) {
         if (instance == null) {
-            instance = new SemiSpace(serializer.get());
+            instance = creator.get();
         }
         if (!instance.admin.hasBeenInitialized()) {
             instance.admin.performInitialization();
@@ -301,24 +324,13 @@ public class SemiSpace implements SemiSpaceInterface {
         }
         SerializedObject content = serializer.serialize(entry);
         Map<String, String> searchMap = retrievePropertiesFromObject(entry);
-        return writeToElements(entryClassName, durationMs, content, searchMap);
-    }
-
-    /**
-     * All values are expected to be non-null and valid upon entry.
-     */
-    private SemiLease writeToElements(String entryClassName, long durationMs, SerializedObject content, Map<String, String> searchMap) {
-        // Need to add holder within lock. This indicates that HolderContainer has some thread safety issues
-        Holder holder = elements.addHolder(content, timeAfter(durationMs), entryClassName, searchMap);
-
-        SemiLease lease = new ElementLease(holder, this);
+        StoredEntry stored = storage.insert(entryClassName, searchMap, content, Duration.ofMillis(durationMs));
         statistics.increaseWrite();
-
-        return lease;
+        return new ElementLease(stored.id(), this);
     }
 
     /**
-     * Called by the elements, also when the event was caused by another space.
+     * Called by the storage, also when the event was caused by another space.
      */
     private void receiveEvent(StorageEvent event) {
         waiters.forEach(waiter -> waiter.receive(event));
@@ -408,79 +420,26 @@ public class SemiSpace implements SemiSpaceInterface {
      * @return Serialized version of found object
      */
     private SerializedObject findLeaseForTemplate(Map<String, String> templateSet, boolean isToTakeTheLease) {
-        // Read all elements until element is found. Side effect is to generate eviction list.
         if (templateSet.get("class") == null) {
             throw new SemiSpaceObjectException("Did not expect classname to be null");
         }
-        HolderElement next = elements.next(groupOf(templateSet));
-        Holder found = null;
-        List<Holder> toEvict = new ArrayList<>();
-        if (next != null) {
-            Iterator<Holder> it = next.iterator();
-            while (found == null && it.hasNext()) {
-                Holder elem = it.next();
-                if (elem.getLiveUntil() < admin.calculateTime()) {
-                    toEvict.add(elem);
-                    elem = null;
-                }
-                if (elem != null && hasSubSet(elem.getSearchMap().entrySet(), templateSet)) {
-                    found = elem;
-                }
-            }
-        }
-
-        for (Holder evict : toEvict) {
-            if (!cancelElement(Long.valueOf(evict.getId()), false, evict.getClassName())) {
-                log
-                        .debug("Element with id "
-                                + evict.getId()
-                                + " should exist in most cases. This time, it is probably missing as it belongs to a timed out query.");
-            }
-        }
-        boolean needToRetake = false;
-
-        if (found != null) {
-            if (isToTakeTheLease && !cancelElement(Long.valueOf(found.getId()), isToTakeTheLease, found.getClassName())) {
-                log.info("Element with id " + found.getId() + " ceased to exist during take. "
-                        + "This is not an error; Just an indication of a busy space. ");
-                found = null;
-                needToRetake = true;
-            }
-        }
-
-        if (needToRetake) {
-            // As element ceased to exist during take, I need to try again. The chances of this is rather slim.
-            // Nevertheless, this is needed as the query might have zero in timeoutMs.
-            return findLeaseForTemplate(templateSet, isToTakeTheLease);
-
-        } else if (found != null) {
-            if (isToTakeTheLease) {
-                statistics.increaseTake();
-            } else {
-                statistics.increaseRead();
-            }
+        Optional<StoredEntry> found;
+        if (isToTakeTheLease) {
+            found = storage.take(groupOf(templateSet), templateSet);
+            found.ifPresentOrElse(_ -> statistics.increaseTake(), statistics::increaseMissedTake);
         } else {
-            if (isToTakeTheLease) {
-                statistics.increaseMissedTake();
-            } else {
-                statistics.increaseMissedRead();
-            }
+            found = storage.find(groupOf(templateSet), templateSet);
+            found.ifPresentOrElse(_ -> statistics.increaseRead(), statistics::increaseMissedRead);
         }
-        if (found != null) {
-            return found.getContent();
-        }
-        return null;
+        return found.map(StoredEntry::content).orElse(null);
     }
 
     /**
-     * Used for retrieving element with basis in id
-     *
-     * @return Element with given holder id, or null if not found (or expired
+     * @param id As given by an event, or by {@link SemiLease#getHolderId()}
+     * @return The element, unless it is gone or has expired
      */
-    public Holder readHolderById(long hId) {
-        Holder result = null;
-        result = elements.readHolderWithId(hId);
-        return result;
+    public Optional<StoredEntry> findById(long id) {
+        return storage.findById(id);
     }
 
     private boolean hasSubSet(Set<Entry<String, String>> containerEntrySet, Map<String, String> templateSubSet) {
@@ -615,13 +574,9 @@ public class SemiSpace implements SemiSpaceInterface {
 
             }
         }
-        List<Holder> expired = elements.findExpired(admin.calculateTime());
-        if (!expired.isEmpty()) {
-            log.debug("Evicting {} expired element(s). First ids: {}", expired.size(),
-                    expired.stream().map(Holder::getId).sorted().limit(30).toList());
-        }
-        for (Holder evict : expired) {
-            cancelElement(Long.valueOf(evict.getId()), false, evict.getClassName());
+        int expired = storage.removeExpired();
+        if (expired > 0) {
+            log.debug("Removed {} expired element(s)", expired);
         }
     }
 
@@ -630,9 +585,7 @@ public class SemiSpace implements SemiSpaceInterface {
      * yet.
      */
     public int numberOfSpaceElements() {
-        int size;
-        size = elements.size();
-        return size;
+        return Math.clamp(storage.size(), 0, Integer.MAX_VALUE);
     }
 
     /**
@@ -723,25 +676,15 @@ public class SemiSpace implements SemiSpaceInterface {
         return success;
     }
 
-    /**
-     * @param isTake true if reason for the cancellation is a take.
-     */
-    protected boolean cancelElement(Long id, boolean isTake, String className) {
-        return elements.remove(id, className, isTake ? StorageEvent.Kind.TAKEN : StorageEvent.Kind.EXPIRED);
+    protected boolean cancelElement(long id) {
+        return storage.cancel(id);
     }
 
     /**
      * @return true if the object actually was renewed. (I.e. it exists and got a new lifetime.)
      */
-    protected boolean renewElement(Holder holder, long durationMs) {
-        return elements.renew(holder.getId(), holder.getClassName(), timeAfter(durationMs));
-    }
-
-    /**
-     * @see HolderContainer#findAllHolderIds
-     */
-    public Long[] findAllHolderIds() {
-        return elements.findAllHolderIds();
+    protected boolean renewElement(long id, long durationMs) {
+        return storage.renew(id, Duration.ofMillis(durationMs));
     }
 
     /**

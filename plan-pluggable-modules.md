@@ -183,7 +183,7 @@ would make the elements of other tests expire.
 
 ## B. Storage
 
-**Today:** `SemiSpace` uses `HolderContainer` directly.
+**Status:** `SemiSpace` only uses `SpaceStorage`. `Holder*` is removed.
 
 1. **Done.** The contract tests are in `SpaceStorageContract` in `semispace-storage-tests`: matching, expiry, renewal,
    cancel, unique ids, events, and that exactly one of many concurrent `take` calls gets an element. Each storage
@@ -192,18 +192,17 @@ would make the elements of other tests expire.
 2. **Done.** `MemoryStorage` in `semispace-storage-memory`, package `org.semispace.storage.memory`. It is written anew
    instead of on top of `HolderContainer`, which `SemiSpace` still uses. It has a constructor which accepts a clock, and
    one without arguments which uses the system clock.
-3. Let `SemiSpace` use only the interface, and remove `Holder*`. Three things change on the way:
-   - **Matching** moves from `SemiSpace.findLeaseForTemplate` to the storage, so a database can use an index. The rule
-     is unchanged: all entries in the template map must be in the search map. Building that map stays in main.
-   - **Take** is currently a find followed by a remove, with a retry. It becomes one atomic operation.
-   - **Expired elements** are currently removed when a search comes across them. The storage only skips them, and they
-     are removed by the harvest every 15 seconds. The event about it, and `numberOfSpaceElements`, will then be later.
-4. Inject it with a builder, and use `ServiceLoader` as in A:
-   `SemiSpace.builder().serializer(..).storage(..).build()`.
-5. Decide what to do with public methods that expose storage details: `writeToElements`, `readHolderById`,
-   `findOrWaitLeaseForTemplate` and `findAllHolderIds`. They were made for modules that no longer exist.
-6. Let the spaces of `DistributedSpaceTest` share a `SpaceStorage` instead of a `HolderContainer`, so section F can run
-   the same tests with PostgreSQL.
+3. **Done.** `SemiSpace` uses only the interface, and `Holder*` is removed. The changes in behaviour:
+   - Expired elements are no longer removed when a search comes across them, but by the harvest every 15 seconds. The
+     event about it, and `numberOfSpaceElements`, may therefore be later.
+   - An expired element can no longer be renewed, also if it is not removed yet.
+   - The storage decides when elements expire. The clock of the admin, with its clock skew, only decides about listeners.
+4. **Done, without a builder.** The storage is found with `ServiceLoader`, or supplied to
+   `retrieveSpace(serializer, storage)`. A builder can be added if there will be more to configure.
+5. **Mostly done.** `writeToElements` is private, `readHolderById` is replaced by `findById`, and `findAllHolderIds` is
+   removed. Decide if `findOrWaitLeaseForTemplate` can be private. It was made for a module that no longer exists.
+6. **Done.** The spaces of `DistributedSpaceTest` share a `SpaceStorage`, so section F can run the same tests with
+   PostgreSQL.
 
 **Done when:** `semispace-main` does not mention `Holder*`, and the in-memory storage passes the contract tests.
 

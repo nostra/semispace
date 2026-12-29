@@ -30,12 +30,11 @@ package org.semispace;
  * Lease for an object in the space
  */
 public class ElementLease implements SemiLease {
-    private Holder holder;
-    private SemiSpace space;
+    private final long id;
+    private final SemiSpace space;
 
-
-    public ElementLease(Holder holder, SemiSpace space) {
-        this.holder = holder;
+    public ElementLease(long id, SemiSpace space) {
+        this.id = id;
         this.space = space;
     }
 
@@ -43,19 +42,17 @@ public class ElementLease implements SemiLease {
      * @see org.semispace.SemiLease#cancel()
      */
     public boolean cancel() {
-        return space.cancelElement(Long.valueOf(holder.getId()), false, holder.getClassName());
+        return space.cancelElement(id);
     }
 
     /**
      * @see org.semispace.SemiLease#renew(long)
      */
     public boolean renew(long durationMs) {
-        return space.renewElement(holder, durationMs);
+        return space.renewElement(id, durationMs);
     }
 
     public long getHolderId() {
-        return holder.getId();
+        return id;
     }
-
-
 }

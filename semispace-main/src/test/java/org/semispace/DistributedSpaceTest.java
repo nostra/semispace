@@ -28,18 +28,22 @@ import org.semispace.event.SemiEvent;
 import org.semispace.event.SemiExpirationEvent;
 import org.semispace.event.SemiRenewalEvent;
 import org.semispace.event.SemiTakenEvent;
+import org.semispace.spi.SpaceStorage;
+import org.semispace.storage.memory.MemoryStorage;
+
+import java.lang.reflect.Proxy;
 
 import static java.util.stream.Collectors.counting;
 import static java.util.stream.Collectors.groupingBy;
 
-/// Two spaces which share elements, but have an admin each.
+/// Two spaces which share a storage, but have an admin each.
 class DistributedSpaceTest {
 
     private static final int QUANTITY = 2000;
 
     private final MutableClock clock = new MutableClock(Instant.EPOCH);
 
-    private final HolderContainer shared = new HolderContainer();
+    private final SpaceStorage shared = new MemoryStorage(clock);
 
     private final SemiSpace here = ClockAdmin.spaceWith(clock, shared);
 
@@ -93,11 +97,12 @@ class DistributedSpaceTest {
 
     @Test
     void blockingTakeFindsElementWhenEventIsLost() throws Exception {
+        var disconnected = ClockAdmin.spaceWith(clock, withoutEvents(shared));
         try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
-            var taken = executor.submit(() -> there.take(query(), 10_000));
-            Await.until("first search", () -> there.numberOfMissedTake() > 0);
+            var taken = executor.submit(() -> disconnected.take(query(), 10_000));
+            Await.until("first search", () -> disconnected.numberOfMissedTake() > 0);
 
-            shared.addHolder(elementWithoutEvent());
+            here.write(query(), 1000);
 
             assertNotNull(taken.get(5, TimeUnit.SECONDS));
         }
@@ -145,8 +150,11 @@ class DistributedSpaceTest {
         assertEquals(expected, countByType(there, eventsThere));
     }
 
-    private Holder elementWithoutEvent() {
-        var content = here.getSerializer().serialize(query());
-        return new Holder(content, 1000, NameValueQuery.class.getName(), 1, here.retrievePropertiesFromObject(query()));
+    /// The storage, as it is for a space which has lost its connection to the events.
+    private static SpaceStorage withoutEvents(SpaceStorage storage) {
+        return (SpaceStorage) Proxy.newProxyInstance(
+            SpaceStorage.class.getClassLoader(),
+            new Class<?>[]{SpaceStorage.class},
+            (_, method, arguments) -> method.getName().equals("subscribe") ? null : method.invoke(storage, arguments));
     }
 }

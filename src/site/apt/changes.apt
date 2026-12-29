@@ -14,9 +14,15 @@
 *----------------------------------+------------+
 | New module semispace-serializer-jackson | <<Must be added as a dependency.>> JacksonSerializer is moved to the package org.semispace.serializer.jackson |
 *----------------------------------+------------+
-| New modules semispace-storage-memory and semispace-storage-tests | Storage in memory, and tests which every storage must pass. Not used by semispace-main yet |
+| New module semispace-storage-memory | <<Must be added as a dependency.>> Replaces Holder, HolderContainer and HolderElement |
 *----------------------------------+------------+
-| SemiSpaceSerializer is moved to org.semispace.spi, and has new methods | The type is kept apart from the content, and methods in SemiSpace and Holder use SerializedObject instead of an XML string |
+| New module semispace-storage-tests | Tests which every storage must pass. Only needed if you make a storage |
+*----------------------------------+------------+
+| Methods in SemiSpace | readHolderById is replaced by findById, which does not return expired elements. findAllHolderIds is removed |
+*----------------------------------+------------+
+| Expired elements | Are only removed by the periodic harvest, and the event about it may be later than before. An expired element can no longer be renewed |
+*----------------------------------+------------+
+| SemiSpaceSerializer is moved to org.semispace.spi, and has new methods | The type is kept apart from the content, and methods in SemiSpace use SerializedObject instead of an XML string |
 *----------------------------------+------------+
 | Structures supporting Terracotta distribution are removed | It is possible to instantiate several spaces, which is useful for tests |
 *----------------------------------+------------+

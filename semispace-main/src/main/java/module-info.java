@@ -1,4 +1,5 @@
 import org.semispace.spi.SemiSpaceSerializer;
+import org.semispace.spi.SpaceStorage;
 
 module org.semispace {
     requires static java.desktop;
@@ -7,6 +8,7 @@ module org.semispace {
     requires org.slf4j;
 
     uses SemiSpaceSerializer;
+    uses SpaceStorage;
 
     // --- exports: everything reachable from a public signature -------------
     exports org.semispace;

@@ -41,6 +41,7 @@ import org.semispace.event.SemiAvailabilityEvent;
 import org.semispace.event.SemiEvent;
 import org.semispace.exception.SemiSpaceUsageException;
 import org.semispace.serializer.jackson.JacksonSerializer;
+import org.semispace.spi.StoredEntry;
 
 import java.time.Duration;
 import java.time.Instant;
@@ -115,19 +116,18 @@ public class SemiSpaceTest {
     }
 
     @Test
-    public void testRetrievalOfHolderById() {
+    public void testRetrievalOfElementById() {
         FieldHolder fh = new FieldHolder();
         fh.setFieldA("a");
         fh.setFieldB("b");
 
-        assertNull(space.readHolderById(-1));
+        assertTrue(space.findById(-1).isEmpty());
         JunitIdListener jid = new JunitIdListener();
         SemiEventRegistration reg = space.notify(fh, jid, 5000);
         space.write(fh, 2500);
         Await.until("notification", () -> jid.getId() > 0);
-        Holder read = space.readHolderById(jid.getId());
-        assertNotNull(read);
-        assertEquals(fh.getClass().getName(), read.getClassName());
+        StoredEntry read = space.findById(jid.getId()).orElseThrow();
+        assertEquals(fh.getClass().getName(), read.content().type());
 
         assertTrue(reg.getLease().cancel(), "Failed to cancel notify lease");
     }

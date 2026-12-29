@@ -37,7 +37,7 @@ public interface SemiSpaceAdminInterface {
     public boolean isMaster();
 
     /**
-     * @return Present time, in milliseconds since 1970. This is the time leases are compared with.
+     * @return Present time, in milliseconds since 1970. This is the time the leases of listeners are compared with.
      */
     public long calculateTime();
 

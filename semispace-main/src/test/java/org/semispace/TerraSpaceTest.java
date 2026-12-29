@@ -102,12 +102,6 @@ public class TerraSpaceTest {
     }
 
     @Test
-    public void testHolderIdArray() {
-        Long[] holderIds = ((SemiSpace) space).findAllHolderIds();
-        assertNotNull(holderIds);
-    }
-
-    @Test
     public void testAsync() {
         FieldHolder read = new FieldHolder();
         read.setFieldA("a");

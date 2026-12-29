@@ -27,7 +27,6 @@
 package org.semispace.admin;
 
 import org.semispace.DistributedEvent;
-import org.semispace.Holder;
 import org.semispace.NameValueQuery;
 import org.semispace.SemiSpace;
 import org.semispace.SemiSpaceInterface;
@@ -78,7 +77,7 @@ public class SemiSpaceAdmin implements SemiSpaceAdminInterface {
     }
 
     /**
-     * @param clock Decides when leases expire. TODO It is not used for measuring how long to wait.
+     * @param clock Decides when listeners expire. Elements expire according to the storage. TODO It is not used for measuring how long to wait.
      */
     public SemiSpaceAdmin(SemiSpaceInterface terraSpace, SemiSpaceSerializer serializer, Clock clock) {
         this.clock = Objects.requireNonNull(clock, "Clock cannot be null");
@@ -379,11 +378,10 @@ public class SemiSpaceAdmin implements SemiSpaceAdminInterface {
     @Override
     public void notifyAboutEvent(DistributedEvent event) {
         if (event.getEvent() instanceof SemiAvailabilityEvent) {
-            if (InternalQuery.class.getName().equals(event.getHolderClassName()) && space instanceof SemiSpace) {
-                Holder holder = ((SemiSpace) space).readHolderById(event.getEvent().getId());
-                if (holder != null) {
-                    notifyAboutInternalQuery(serializer.deserialize(holder.getContent(), InternalQuery.class));
-                }
+            if (InternalQuery.class.getName().equals(event.getHolderClassName()) && space instanceof SemiSpace semiSpace) {
+                semiSpace.findById(event.getEvent().getId())
+                        .map(entry -> serializer.deserialize(entry.content(), InternalQuery.class))
+                        .ifPresent(this::notifyAboutInternalQuery);
             }
         }
     }

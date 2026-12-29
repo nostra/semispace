@@ -16,9 +16,14 @@
  * limitations under the License.
  */
 
+import org.semispace.spi.SpaceStorage;
+import org.semispace.storage.memory.MemoryStorage;
+
 /// Keeps the entries of a space in memory.
 module org.semispace.storage.memory {
     requires transitive org.semispace.spi;
 
     exports org.semispace.storage.memory;
+
+    provides SpaceStorage with MemoryStorage;
 }

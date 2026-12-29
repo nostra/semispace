@@ -15,10 +15,11 @@ https://central.sonatype.com/artifact/org.apache.maven/apache-maven/versions
 
 SemiSpace is distributed on Maven Central: https://central.sonatype.com/search?q=semispace-main.semispace.org
 
-### Serialization
+### Serialization and storage
 
-Serialization is done by a separate module, which you need to add. `semispace-serializer-jackson` uses
-[jackson](https://github.com/fasterxml/jackson), and is found automatically:
+Serialization and storage are done by separate modules, which you need to add. They are found automatically.
+`semispace-serializer-jackson` uses [jackson](https://github.com/fasterxml/jackson), and `semispace-storage-memory`
+keeps the elements in memory:
 
 ```xml
     <dependencies>
@@ -32,6 +33,11 @@ Serialization is done by a separate module, which you need to add. `semispace-se
             <artifactId>semispace-serializer-jackson</artifactId>
             <version>2.1.0</version>
         </dependency>
+        <dependency>
+            <groupId>org.semispace</groupId>
+            <artifactId>semispace-storage-memory</artifactId>
+            <version>2.1.0</version>
+        </dependency>
         <!-- Only needed if serializing to XML -->
         <dependency>
             <groupId>tools.jackson.dataformat</groupId>
@@ -41,16 +47,18 @@ Serialization is done by a separate module, which you need to add. `semispace-se
     </dependencies>
 ```
 
-You can also make a serializer of your own, by implementing `org.semispace.spi.SemiSpaceSerializer`. Supply it to
-`SemiSpace.retrieveSpace(..)`, or register it as a Java service.
+You can also make your own, by implementing `org.semispace.spi.SemiSpaceSerializer` or `org.semispace.spi.SpaceStorage`.
+Supply it to `SemiSpace.retrieveSpace(..)`, or register it as a Java service. `semispace-storage-tests` has the tests
+which a storage must pass.
 
 #### Upgrading from 2.0.x
 
-* Add the dependency `semispace-serializer-jackson`.
+* Add the dependencies `semispace-serializer-jackson` and `semispace-storage-memory`.
 * Import `JacksonSerializer` from `org.semispace.serializer.jackson`.
 * If your application is a Java module, and mentions `JacksonSerializer`, it also needs
   `requires org.semispace.serializer.jackson`.
 * `SemiSpaceSerializer` is moved to the package `org.semispace.spi`, and has new methods.
+* `SemiSpace.readHolderById` is replaced by `findById`, and `findAllHolderIds` is removed.
 
 ### Allowing your own classes as actor payload
 

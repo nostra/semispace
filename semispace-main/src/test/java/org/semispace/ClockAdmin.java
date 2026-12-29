@@ -22,6 +22,8 @@ import module java.base;
 
 import org.semispace.admin.SemiSpaceAdminInterface;
 import org.semispace.serializer.jackson.JacksonSerializer;
+import org.semispace.spi.SpaceStorage;
+import org.semispace.storage.memory.MemoryStorage;
 
 /// Lets a test have a space of its own, where the test decides what the time is. Unlike the regular admin, it does not
 /// look for other spaces, and is therefore ready at once. Nothing is harvested unless the test does so.
@@ -29,12 +31,12 @@ public final class ClockAdmin implements SemiSpaceAdminInterface {
 
     /// A space which shares neither elements nor listeners with other spaces.
     public static SemiSpace spaceWith(Clock clock) {
-        return spaceWith(clock, new HolderContainer());
+        return spaceWith(clock, new MemoryStorage(clock));
     }
 
-    /// Spaces with the same elements act as one distributed space, where each has an admin of its own.
-    static SemiSpace spaceWith(Clock clock, HolderContainer elements) {
-        return new SemiSpace(new JacksonSerializer(), new ClockAdmin(clock), elements);
+    /// Spaces with the same storage act as one distributed space, where each has an admin of its own.
+    static SemiSpace spaceWith(Clock clock, SpaceStorage storage) {
+        return new SemiSpace(new JacksonSerializer(), new ClockAdmin(clock), storage);
     }
 
     private final Clock clock;

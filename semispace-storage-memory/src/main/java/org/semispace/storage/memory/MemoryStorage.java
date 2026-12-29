@@ -43,6 +43,9 @@ public final class MemoryStorage implements SpaceStorage {
     private final AtomicLong lastId = new AtomicLong();
 
     /// Entries by id, for each group. An empty group is kept, as there normally is one for each class.
+    ///
+    /// They are sorted, so that a search starts with the oldest entry. In a hash map it would have to pass the empty
+    /// places of all entries which have been taken.
     private final Map<String, Map<Long, StoredEntry>> groups = new ConcurrentHashMap<>();
 
     private final List<Consumer<StorageEvent>> subscribers = new CopyOnWriteArrayList<>();
@@ -65,7 +68,7 @@ public final class MemoryStorage implements SpaceStorage {
     @Override
     public StoredEntry insert(String group, Map<String, String> searchMap, SerializedObject content, Duration lease) {
         var entry = new StoredEntry(lastId.incrementAndGet(), group, searchMap, content, endOf(lease));
-        groups.computeIfAbsent(group, _ -> new ConcurrentHashMap<>()).put(entry.id(), entry);
+        groups.computeIfAbsent(group, _ -> new ConcurrentSkipListMap<>()).put(entry.id(), entry);
         publish(AVAILABLE, entry);
         return entry;
     }
