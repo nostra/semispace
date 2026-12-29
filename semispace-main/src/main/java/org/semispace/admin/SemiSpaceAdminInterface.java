@@ -32,23 +32,27 @@ import java.util.concurrent.ExecutorService;
 
 public interface SemiSpaceAdminInterface {
 
-    public boolean hasBeenInitialized();
+    boolean hasBeenInitialized();
 
-    public boolean isMaster();
+    /**
+     * @return Present time, in milliseconds since 1970. This is the time the leases of listeners are compared with.
+     */
+    long calculateTime();
 
-    public long calculateTime();
-
-    public void performInitialization();
+    void performInitialization();
 
     /**
      * @return Executor service used for treating thread elements
      */
-    public ExecutorService getThreadPool();
+    ExecutorService getThreadPool();
 
     /**
      * Administrator should get notified about all events. This
      * can be used for attaching persistence engine.
      */
-    public void notifyAboutEvent(DistributedEvent event);
+    @SuppressWarnings("unused")
+    default void notifyAboutEvent(DistributedEvent event) {
+        // Nothing needs to be known about events
+    }
 
 }

@@ -34,6 +34,9 @@ public class SemiRenewalEvent extends SemiEvent {
     private long id;
     private long liveUntil;
 
+    /**
+     * @return When the lease ends, in milliseconds since 1970
+     */
     public long getLiveUntil() {
         return this.liveUntil;
     }

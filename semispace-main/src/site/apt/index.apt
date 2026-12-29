@@ -2,7 +2,8 @@
         semispace-main
         -----
 
- This is the main module of SemiSpace, and the only dependency you need for beginning
- to use SemiSpace.
+ This is the main module of SemiSpace. You also need a module for serialization, such as
+ semispace-serializer-jackson, and a module for storage, such as semispace-storage-memory.
+ They are found automatically when they are among your dependencies.
 
  

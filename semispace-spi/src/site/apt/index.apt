@@ -1,0 +1,6 @@
+        -----
+        semispace-spi
+        -----
+
+ Contracts for the modules which provide serialization and storage for SemiSpace. You only need
+ this directly if you are going to make such a module.

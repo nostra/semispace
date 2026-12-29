@@ -4,7 +4,7 @@
     <groupId>org.semispace</groupId>
     <artifactId>semispace</artifactId>
     <packaging>pom</packaging>
-    <version>2.0.3-SNAPSHOT</version>
+    <version>2.1.0-SNAPSHOT</version>
     <name>semispace</name>
     <description>SemiSpace is a light weight JavaSpaces inspired tuple space which is easy to integrate with
         existing technology.
@@ -58,7 +58,7 @@
 
         <project.reporting.outputEncoding>UTF-8</project.reporting.outputEncoding>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
-        <project.build.outputTimestamp>2026-12-27T10:12:41Z</project.build.outputTimestamp>
+        <project.build.outputTimestamp>2026-12-27T10:24:54Z</project.build.outputTimestamp>
         <file.encoding>UTF-8</file.encoding>
 
         <jacoco-maven-plugin.version>0.8.16</jacoco-maven-plugin.version>
@@ -84,6 +84,7 @@
         <maven-gpg-plugin.version>3.2.8</maven-gpg-plugin.version>
         <!--suppress XmlUnresolvedReference -->
         <maven-gpg-plugin.keyname>${env.GPG_KEYNAME}</maven-gpg-plugin.keyname>
+        <versions-maven-plugin.version>2.22.0</versions-maven-plugin.version>
     </properties>
 
     <!--
@@ -245,7 +246,7 @@
                 <plugin>
                     <groupId>org.codehaus.mojo</groupId>
                     <artifactId>versions-maven-plugin</artifactId>
-                    <version>2.22.0</version>
+                    <version>${versions-maven-plugin.version}</version>
                     <configuration>
                         <ignoredVersions>(?i).*-(alpha|beta|m|rc)([-.]?\d+)?</ignoredVersions>
                     </configuration>
@@ -519,6 +520,10 @@
         MODULES
     -->
     <modules>
+        <module>semispace-spi</module>
+        <module>semispace-serializer-jackson</module>
+        <module>semispace-storage-tests</module>
+        <module>semispace-storage-memory</module>
         <module>semispace-main</module>
     </modules>
 

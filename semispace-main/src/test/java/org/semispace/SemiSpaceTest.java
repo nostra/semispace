@@ -31,18 +31,18 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.TestInstance;
-import org.junit.jupiter.api.TestInstance.Lifecycle;
-import org.semispace.admin.IdentifyAdminQuery;
 import org.semispace.admin.SemiSpaceAdmin;
 import org.semispace.admin.SemiSpaceAdminInterface;
 import org.semispace.event.SemiAvailabilityEvent;
 import org.semispace.event.SemiEvent;
 import org.semispace.exception.SemiSpaceUsageException;
+import org.semispace.spi.StoredEntry;
 
+import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -54,11 +54,11 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 
-@TestInstance(Lifecycle.PER_CLASS)
 public class SemiSpaceTest {
     protected static class JunitIdListener implements SemiEventListener {
-        private long id;
+        private volatile long id;
 
         @Override
         public void notify(SemiEvent theEvent) {
@@ -73,13 +73,9 @@ public class SemiSpaceTest {
 
     }
 
-    private SemiSpace space;
-
-    @BeforeAll
-    protected void setUp() {
-        // Need to cast, as some internal methods are tested.
-        space = (SemiSpace) SemiSpace.retrieveSpace();
-    }
+    // Each test has its own space, as JUnit creates an instance for each
+    private final MutableClock clock = new MutableClock(Instant.EPOCH);
+    private final SemiSpace space = ClockAdmin.spaceWith(clock);
 
     /**
      * Notice that this test is for the benefit of terracotta - it
@@ -88,20 +84,22 @@ public class SemiSpaceTest {
      */
     @Test
     public void testThatAdminCanBeSet() {
+        // The other admin uses the system clock, and so must the space
+        SemiSpace regularSpace = (SemiSpace) SemiSpace.retrieveSpace();
         FieldHolder fh = new FieldHolder();
         fh.setFieldA("a");
         fh.setFieldB("b");
-        SemiLease lease = space.write(fh, 1000);
-        SemiSpaceAdminInterface oldAdmin = space.getAdmin();
-        var admin = new SemiSpaceAdmin(space, JacksonSerializer.jacksonSerializerFactory(false));
+        SemiLease lease = regularSpace.write(fh, 1000);
+        SemiSpaceAdminInterface oldAdmin = regularSpace.getAdmin();
+        var admin = new SemiSpaceAdmin(regularSpace);
         admin.performInitialization();
-        space.setAdmin(admin);
+        regularSpace.setAdmin(admin);
         assertTrue(lease.cancel());
-        lease = space.write(fh, 1000);
+        lease = regularSpace.write(fh, 1000);
 
-        assertNotNull(space.takeIfExists(fh));
+        assertNotNull(regularSpace.takeIfExists(fh));
         assertFalse(lease.cancel());
-        space.setAdmin(oldAdmin);
+        regularSpace.setAdmin(oldAdmin);
     }
 
 
@@ -116,23 +114,19 @@ public class SemiSpaceTest {
     }
 
     @Test
-    public void testRetrievalOfHolderById() throws InterruptedException {
+    public void testRetrievalOfElementById() {
         FieldHolder fh = new FieldHolder();
         fh.setFieldA("a");
         fh.setFieldB("b");
 
-        assertNull(space.readHolderById(-1));
+        assertTrue(space.findById(-1).isEmpty());
         JunitIdListener jid = new JunitIdListener();
         SemiEventRegistration reg = space.notify(fh, jid, 5000);
         space.write(fh, 2500);
-        Thread.sleep(200);
-        assertTrue(jid.getId() > 0);
-        Holder read = space.readHolderById(jid.getId());
-        assertNotNull(read);
-        assertEquals(fh.getClass().getName(), read.getClassName());
+        Await.until("notification", () -> jid.getId() > 0);
+        StoredEntry read = space.findById(jid.getId()).orElseThrow();
+        assertEquals(fh.getClass().getName(), read.content().type());
 
-        // Clean up
-        space.takeIfExists(fh);
         assertTrue(reg.getLease().cancel(), "Failed to cancel notify lease");
     }
 
@@ -145,16 +139,6 @@ public class SemiSpaceTest {
         assertEquals(3, props.size());
         assertNotNull(props.get("class"));
         assertEquals(holder.getClass().getName(), props.get("class"));
-    }
-
-    @Test
-    public void testRetrieveAdminPropertiesFromObject() {
-        IdentifyAdminQuery iaq = new IdentifyAdminQuery();
-        iaq.hasAnswered = Boolean.FALSE;
-        Map<String, String> props = space.retrievePropertiesFromObject(iaq);
-        assertEquals(3, props.size(), "Admin element has an extra (internal) entry");
-        assertNotNull(props.get("class"));
-        assertEquals(iaq.getClass().getName(), props.get("class"));
     }
 
     /**
@@ -250,42 +234,33 @@ public class SemiSpaceTest {
      */
 
     @Test
-    public void testNotificationStatistics() throws InterruptedException {
-        // I know the stats are defensively copied
-        SemiSpaceStatistics before = space.getStatistics();
-
-        space.harvest();
+    public void testNotificationStatistics() {
         JunitEventListener listener = new JunitEventListener();
         FieldHolder fh = new FieldHolder();
         fh.setFieldA("a");
         fh.setFieldB("b");
         space.notify(fh, listener, 400);
-        assertEquals(before.getNumberOfListeners() + 1, space.getStatistics().getNumberOfListeners());
+        assertEquals(1, space.getStatistics().getNumberOfListeners());
         space.write(fh, 300);
-        Thread.sleep(100);
-        assertEquals(1, listener.getCount());
-        Thread.sleep(450);
+        Await.until("notification", () -> listener.getCount() == 1);
+        clock.advance(Duration.ofMillis(450));
         space.harvest();
-        assertEquals(before.getNumberOfListeners(), space.getStatistics().getNumberOfListeners());
+        assertEquals(0, space.getStatistics().getNumberOfListeners());
     }
 
     /**
      * The purpose of this test is to figure out what happens when you
      * have a take in the notify. All elements should get notified, even
      * when it does not exist anymore.
-     *
-     * @throws InterruptedException
      */
     @Test
-
-    public void testTakeDuringNotify() throws InterruptedException {
-        space.harvest();
+    public void testTakeDuringNotify() {
         SemiSpaceStatistics before = space.getStatistics();
         FieldHolder fh = new FieldHolder();
         fh.setFieldA("a");
         fh.setFieldB("b");
         JunitEventListener listener1 = new JunitEventListener();
-        JunitTakingListener listener2 = new JunitTakingListener();
+        JunitTakingListener listener2 = new JunitTakingListener(space);
         JunitEventListener listener3 = new JunitEventListener();
         //JunitTakingListener listener4 = new JunitTakingListener();
         SemiEventRegistration reg1 = space.notify(fh, listener1, 400);
@@ -297,7 +272,8 @@ public class SemiSpaceTest {
         SemiSpaceStatistics after = space.getStatistics();
         assertEquals(before.getNumberOfListeners() + 3, after.getNumberOfListeners());
 
-        Thread.sleep(100); // Sleep for the validity of the object
+        Await.until("notification of all listeners", () ->
+                listener1.getCount() == 1 && listener2.getCount() == 1 && listener3.getCount() == 1);
 
         assertTrue(reg1.getLease().cancel());
         assertTrue(reg2.getLease().cancel());
@@ -307,40 +283,35 @@ public class SemiSpaceTest {
         assertEquals(before.getNumberOfListeners(), after.getNumberOfListeners(), "Number of listeners should now be on same level");
         assertEquals(before.getTake() + 1, after.getTake());
         assertNull(space.takeIfExists(fh), "Element should have been taken by listener");
-        assertEquals(1, listener1.getCount());
-        assertEquals(1, listener2.getCount());
-        assertEquals(1, listener3.getCount());
     }
 
     @Test
-
-    public void testExtensionOfListener() throws InterruptedException {
+    public void testExtensionOfListener() {
         FieldHolder fh = new FieldHolder();
         fh.setFieldA("a");
         fh.setFieldB("b");
-        JunitTakingListener listener = new JunitTakingListener();
+        JunitTakingListener listener = new JunitTakingListener(space);
 
         SemiEventRegistration reg = space.notify(fh, listener, 250);
         space.write(fh, 210);
-        Thread.sleep(90);
+        Await.until("first notification", () -> listener.getCount() == 1);
+        clock.advance(Duration.ofMillis(90));
 
         assertTrue(reg.getLease().renew(250), "Should be allowed to renew lease");
-        Thread.sleep(140);
-        // Write element once more in order to be taken once more
+        clock.advance(Duration.ofMillis(200));
+        // Write element once more in order to be taken once more, now that the original lease has expired
         space.write(fh, 210);
-        Thread.sleep(50);
-        assertEquals(2, listener.getCount(), "Listener should have been triggered twice.");
+        Await.until("second notification", () -> listener.getCount() == 2);
         assertTrue(reg.getLease().cancel());
     }
 
     @Test
-    public void testLeaseCancel() throws InterruptedException {
+    public void testLeaseCancel() {
         FieldHolder fh = new FieldHolder();
         fh.setFieldA("a");
         fh.setFieldB("b");
 
         SemiLease lease = space.write(fh, 99999);
-        Thread.sleep(50);
         assertNotNull(space.readIfExists(fh));
         assertTrue(lease.cancel());
         assertNull(space.readIfExists(fh));
@@ -348,32 +319,32 @@ public class SemiSpaceTest {
     }
 
     @Test
-    public void testLeaseRenew() throws InterruptedException {
+    public void testLeaseRenew() {
         FieldHolder fh = new FieldHolder();
         fh.setFieldA("a");
         fh.setFieldB("b");
 
         SemiLease lease = space.write(fh, 200);
-        Thread.sleep(100);
+        clock.advance(Duration.ofMillis(100));
         assertTrue(lease.renew(500));
-        Thread.sleep(120);
+        clock.advance(Duration.ofMillis(120));
         assertNotNull(space.readIfExists(fh), "Element should still exist even if original lease has expired ");
         assertTrue(lease.cancel());
         assertNull(space.readIfExists(fh));
     }
 
-    protected class JunitEventListener implements SemiEventListener {
-        private int count = 0;
+    protected static class JunitEventListener implements SemiEventListener {
+        private final AtomicInteger count = new AtomicInteger();
 
         @Override
         public void notify(SemiEvent theEvent) {
             if (theEvent instanceof SemiAvailabilityEvent) {
-                count++;
+                count.incrementAndGet();
             }
         }
 
         public int getCount() {
-            return count;
+            return count.get();
         }
     }
 
@@ -382,22 +353,31 @@ public class SemiSpaceTest {
      */
     @Test
     public void testBlockingQueryWaitsWhenOnlyOtherElementsArePresent() {
-        SemiLease other = space.write(alternateHolder("other"), SemiSpace.ONE_DAY);
-        try {
-            SemiSpaceStatistics before = space.getStatistics();
-            long start = System.nanoTime();
-            assertNull(space.read(alternateHolder("absent"), 300));
-            assertNull(space.take(alternateHolder("absent"), 300));
-            long elapsedMs = (System.nanoTime() - start) / 1_000_000;
-            SemiSpaceStatistics after = space.getStatistics();
+        space.write(alternateHolder("other"), SemiSpace.ONE_DAY);
 
-            assertTrue(elapsedMs >= 550, "Should have waited, but only used " + elapsedMs + " ms");
-            int missedReads = after.getMissedRead() - before.getMissedRead();
-            int missedTakes = after.getMissedTake() - before.getMissedTake();
-            assertTrue(missedReads < 10, "Read did " + missedReads + " lookups");
-            assertTrue(missedTakes < 10, "Take did " + missedTakes + " lookups");
-        } finally {
-            other.cancel();
+        long start = System.nanoTime();
+        assertNull(space.read(alternateHolder("absent"), 300));
+        assertNull(space.take(alternateHolder("absent"), 300));
+        long elapsedMs = (System.nanoTime() - start) / 1_000_000;
+
+        assertTrue(elapsedMs >= 550, "Should have waited, but only used " + elapsedMs + " ms");
+        int missedReads = space.numberOfMissedRead();
+        int missedTakes = space.numberOfMissedTake();
+        assertTrue(missedReads < 10, "Read did " + missedReads + " lookups");
+        assertTrue(missedTakes < 10, "Take did " + missedTakes + " lookups");
+    }
+
+    @Test
+    public void testBlockingTakeIsOnlyWokenByMatchingElement() throws Exception {
+        try (ExecutorService executor = Executors.newSingleThreadExecutor()) {
+            Future<AlternateHolder> taken = executor.submit(() -> space.take(alternateHolder("absent"), 300));
+            Await.until("first search", () -> space.numberOfMissedTake() == 1);
+            for (int i = 0; i < 100; i++) {
+                space.write(alternateHolder("other"), 10_000);
+            }
+
+            assertNull(taken.get());
+            assertEquals(2, space.numberOfMissedTake(), "Should only search at the start and at the end");
         }
     }
 
@@ -406,18 +386,18 @@ public class SemiSpaceTest {
      */
     @Test
     public void testBlockingTakeDoesNotMissElementWrittenMeanwhile() throws Exception {
-        SemiLease other = space.write(alternateHolder("other"), SemiSpace.ONE_DAY);
+        space.write(alternateHolder("other"), SemiSpace.ONE_DAY);
         ExecutorService executor = Executors.newSingleThreadExecutor();
         try {
             for (int i = 0; i < 5000; i++) {
                 String wanted = "wanted-" + i;
-                Future<AlternateHolder> taken = executor.submit(() -> space.take(alternateHolder(wanted), 2000));
+                Future<AlternateHolder> taken = executor.submit(() -> space.take(alternateHolder(wanted), 5000));
                 space.write(alternateHolder(wanted), 10_000);
-                assertNotNull(taken.get(), "Missed " + wanted);
+                // Shorter than it takes before a missed element is found anyway
+                assertNotNull(taken.get(1, TimeUnit.SECONDS), "Missed " + wanted);
             }
         } finally {
             executor.shutdownNow();
-            other.cancel();
         }
     }
 
@@ -433,7 +413,7 @@ public class SemiSpaceTest {
             stillInterrupted.set(Thread.currentThread().isInterrupted());
         });
         reader.start();
-        Thread.sleep(100);
+        Await.until("reader to wait", () -> reader.getState() == Thread.State.TIMED_WAITING);
         reader.interrupt();
         reader.join(2000);
 
@@ -446,33 +426,22 @@ public class SemiSpaceTest {
     @Test
     public void testLongestPossibleLeaseDoesNotExpire() {
         SemiLease lease = space.write(alternateHolder("forever"), Long.MAX_VALUE);
-        try {
-            assertNotNull(space.readIfExists(alternateHolder("forever")));
-            assertTrue(lease.renew(Long.MAX_VALUE));
-            assertNotNull(space.readIfExists(alternateHolder("forever")));
-        } finally {
-            lease.cancel();
-        }
+        assertNotNull(space.readIfExists(alternateHolder("forever")));
+        assertTrue(lease.renew(Long.MAX_VALUE));
+        assertNotNull(space.readIfExists(alternateHolder("forever")));
     }
 
     @Test
     public void testLongestPossibleListenerIsNotified() throws InterruptedException {
         CountDownLatch notified = new CountDownLatch(2);
         SemiEventListener<SemiAvailabilityEvent> listener = event -> notified.countDown();
-        SemiLease registered = space.notify(alternateHolder("event"), listener, Long.MAX_VALUE).getLease();
+        space.notify(alternateHolder("event"), listener, Long.MAX_VALUE);
         SemiLease renewed = space.notify(alternateHolder("event"), listener, 5000).getLease();
-        SemiLease element = null;
-        try {
-            assertTrue(renewed.renew(Long.MAX_VALUE));
-            element = space.write(alternateHolder("event"), 5000);
-            assertTrue(notified.await(2, TimeUnit.SECONDS));
-        } finally {
-            registered.cancel();
-            renewed.cancel();
-            if (element != null) {
-                element.cancel();
-            }
-        }
+        assertTrue(renewed.renew(Long.MAX_VALUE));
+
+        space.write(alternateHolder("event"), 5000);
+
+        assertTrue(notified.await(2, TimeUnit.SECONDS));
     }
 
     @Test
@@ -481,16 +450,10 @@ public class SemiSpaceTest {
         try {
             Future<AlternateHolder> taken = executor.submit(
                 () -> space.take(alternateHolder("wanted"), Long.MAX_VALUE));
-            Thread.sleep(100);
-            // Wakes the reader, which needs to continue to wait
-            space.write(alternateHolder("other"), 5000).cancel();
-            Thread.sleep(100);
-            SemiLease lease = space.write(alternateHolder("wanted"), 5000);
-            try {
-                assertNotNull(taken.get(2, TimeUnit.SECONDS));
-            } finally {
-                lease.cancel();
-            }
+            // It searches now and then without being woken, and needs to continue to wait afterwards
+            Await.until("fallback search", () -> space.numberOfMissedTake() > 1);
+            space.write(alternateHolder("wanted"), 5000);
+            assertNotNull(taken.get(2, TimeUnit.SECONDS));
         } finally {
             executor.shutdownNow();
         }
@@ -500,20 +463,18 @@ public class SemiSpaceTest {
     public void testFailingListenerDoesNotAffectOthers() throws InterruptedException {
         CountDownLatch notified = new CountDownLatch(1);
         SemiEventListener<SemiAvailabilityEvent> failing = event -> {
-            throw new IllegalStateException("Intentional exception from test");
+            var ise = new IllegalStateException("Intentional exception from test");
+            ise.setStackTrace(new StackTraceElement[0]);
+            throw ise;
         };
         SemiEventListener<SemiAvailabilityEvent> working = event -> notified.countDown();
         // Listeners with the shortest lifetime are notified first
-        SemiLease first = space.notify(alternateHolder("event"), failing, 5000).getLease();
-        SemiLease second = space.notify(alternateHolder("event"), working, 50_000).getLease();
-        SemiLease element = space.write(alternateHolder("event"), 5000);
-        try {
-            assertTrue(notified.await(2, TimeUnit.SECONDS));
-        } finally {
-            first.cancel();
-            second.cancel();
-            element.cancel();
-        }
+        space.notify(alternateHolder("event"), failing, 5000);
+        space.notify(alternateHolder("event"), working, 50_000);
+
+        space.write(alternateHolder("event"), 5000);
+
+        assertTrue(notified.await(2, TimeUnit.SECONDS));
     }
 
     @Test
@@ -535,6 +496,15 @@ public class SemiSpaceTest {
         public String get() {
             return "not a property";
         }
+    }
+
+    /**
+     * How long to wait must not depend on the time used for leases, which may be adjusted or stand still.
+     */
+    @Test
+    public void testReadTimesOutWhenTimeOfLeasesStandsStill() {
+        assertTimeoutPreemptively(Duration.ofSeconds(2),
+                () -> assertNull(space.read(alternateHolder("absent"), 100)));
     }
 
     private static AlternateHolder alternateHolder(String fieldA) {
@@ -586,8 +556,13 @@ public class SemiSpaceTest {
         assertEquals(listenersBefore, space.getStatistics().getNumberOfListeners());
     }
 
-    protected class JunitTakingListener implements SemiEventListener {
-        private int count = 0;
+    protected static class JunitTakingListener implements SemiEventListener {
+        private final AtomicInteger count = new AtomicInteger();
+        private final SemiSpace space;
+
+        public JunitTakingListener(SemiSpace space) {
+            this.space = space;
+        }
 
         @Override
         public void notify(SemiEvent theEvent) {
@@ -595,12 +570,12 @@ public class SemiSpaceTest {
             fh.setFieldA("a");
             fh.setFieldB("b");
             if (space.takeIfExists(fh) != null) {
-                count++;
+                count.incrementAndGet();
             }
         }
 
         public int getCount() {
-            return count;
+            return count.get();
         }
     }
 }

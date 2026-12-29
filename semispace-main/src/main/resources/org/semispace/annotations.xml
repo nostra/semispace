@@ -36,7 +36,7 @@
     <!--
       ~ read: requireNonNull on the template (SemiSpace.java:303). Still nullable on return,
       ~ because a miss leaves the found XML null and serializer.xmlToObject(null) yields null.
-      ~ Blocks for up to `duration` ms via HolderContainer.waitHolder.
+      ~ Blocks for up to `timeoutMs` ms, or until a matching element is available.
       -->
     <item name="org.semispace.SemiSpaceInterface java.lang.Object read(java.lang.Object, long)">
         <annotation name="org.jetbrains.annotations.Nullable"/>

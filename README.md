@@ -15,21 +15,51 @@ https://central.sonatype.com/artifact/org.apache.maven/apache-maven/versions
 
 SemiSpace is distributed on Maven Central: https://central.sonatype.com/search?q=semispace-main.semispace.org
 
-### Jackson packages for serialization
+### Serialization and storage
 
-Serialization is now performed with [jackson](https://github.com/fasterxml/jackson), which currently gets
-pulled in transitively. If you want to serialize to XML, you need the
-extra dependency:
+Serialization and storage are done by separate modules, which you need to add. They are found automatically.
+`semispace-serializer-jackson` uses [jackson](https://github.com/fasterxml/jackson), and `semispace-storage-memory`
+keeps the elements in memory:
 
 ```xml
     <dependencies>
+        <dependency>
+            <groupId>org.semispace</groupId>
+            <artifactId>semispace-main</artifactId>
+            <version>2.1.0</version>
+        </dependency>
+        <dependency>
+            <groupId>org.semispace</groupId>
+            <artifactId>semispace-serializer-jackson</artifactId>
+            <version>2.1.0</version>
+        </dependency>
+        <dependency>
+            <groupId>org.semispace</groupId>
+            <artifactId>semispace-storage-memory</artifactId>
+            <version>2.1.0</version>
+        </dependency>
         <!-- Only needed if serializing to XML -->
         <dependency>
             <groupId>tools.jackson.dataformat</groupId>
             <artifactId>jackson-dataformat-xml</artifactId>
+            <version>3.3.1</version>
         </dependency>
     </dependencies>
 ```
+
+You can also make your own, by implementing `org.semispace.spi.SemiSpaceSerializer` or `org.semispace.spi.SpaceStorage`.
+Supply it to `SemiSpace.retrieveSpace(..)`, or register it as a Java service. `semispace-storage-tests` has the tests
+which a storage must pass.
+
+#### Upgrading from 2.0.x
+
+* Add the dependencies `semispace-serializer-jackson` and `semispace-storage-memory`.
+* Import `JacksonSerializer` from `org.semispace.serializer.jackson`.
+* If your application is a Java module, and mentions `JacksonSerializer`, it also needs
+  `requires org.semispace.serializer.jackson`.
+* `SemiSpaceSerializer` is moved to the package `org.semispace.spi`, and has new methods.
+* `SemiSpace.readHolderById` is replaced by `findById`, and `findAllHolderIds` is removed.
+* `SemiSpaceAdmin` no longer elects a master among several spaces, and does not take a serializer.
 
 ### Allowing your own classes as actor payload
 
@@ -48,27 +78,3 @@ SemiSpaceInterface space = SemiSpace.retrieveSpace(JacksonSerializer.allowing("o
 * Use `JacksonSerializer.allowingXml(..)` for XML.
 
 A refused payload is not delivered to the actor. This is logged as an error naming the class.
-
-### Jitpack (alternative to Maven Central)
-
-You can use https://jitpack.io/#nostra/semispace to fetch the SemiSpace binaries. See
-the [JitPack homepage](https://jitpack.io/) for details.
-
-You need to merge the following settings together with your existing maven setup:
-
-```
-    <repositories>
-        <repository>
-            <id>jitpack.io</id>
-            <url>https://jitpack.io</url>
-        </repository>
-    </repositories>
-
-    <dependencies>
-        <dependency>
-            <groupId>com.github.nostra.semispace</groupId>
-            <artifactId>semispace-main</artifactId>
-            <version>2.0.0</version>
-        </dependency>
-    </dependencies>
-``` 

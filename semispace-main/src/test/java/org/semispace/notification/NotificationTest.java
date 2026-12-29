@@ -30,13 +30,15 @@ import org.junit.jupiter.api.AfterEach;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
 import org.junit.jupiter.api.TestInstance.Lifecycle;
 import org.semispace.AlternateButEqual;
+import org.semispace.Await;
+import org.semispace.ClockAdmin;
+import org.semispace.MutableClock;
 import org.semispace.SemiEventRegistration;
 import org.semispace.SemiSpace;
 import org.semispace.SemiSpaceInterface;
@@ -44,6 +46,8 @@ import org.semispace.StressTestConstants;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -241,14 +245,19 @@ public class NotificationTest {
      */
     @Test
     public void testListenerExpiration() {
+        MutableClock clock = new MutableClock(Instant.EPOCH);
+        SemiSpace ownSpace = ClockAdmin.spaceWith(clock);
         ToBeNotified a = new ToBeNotified(false);
+        ToBeNotified stillAlive = new ToBeNotified(false);
 
-        SemiEventRegistration notifyA = space.notify(new NoticeA(), a, 150);
-        a.setNotify(notifyA);
+        SemiEventRegistration notifyA = ownSpace.notify(new NoticeA(), a, 150);
+        ownSpace.notify(new NoticeA(), stillAlive, 10000);
 
-        assertNull(space.take(new NoticeA(), 160), "Forcing notification object time out");
-        insertIntoSpace(space, 101010);
-        assertNotNull(space.takeIfExists(new NoticeA()), "Recently inserted element should not be null");
+        clock.advance(Duration.ofMillis(160));
+        insertIntoSpace(ownSpace, 101010);
+        Await.until("notification", () -> stillAlive.getNotified() == 1);
+        assertEquals(0, a.getNotified(), "An expired listener shall not be notified");
+        assertNotNull(ownSpace.takeIfExists(new NoticeA()), "Recently inserted element should not be null");
         assertFalse(notifyA.getLease().cancel(), "When cancelling a timed out lease, the result should be false");
     }
 

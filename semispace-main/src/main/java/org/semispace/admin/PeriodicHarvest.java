@@ -26,6 +26,10 @@
 
 package org.semispace.admin;
 
+import org.semispace.SemiSpace;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
@@ -34,12 +38,10 @@ import java.util.concurrent.ScheduledThreadPoolExecutor;
 import static java.util.concurrent.TimeUnit.SECONDS;
 
 /**
- * Harvest objects periodically if this instance of semispace is
- * the master object. It will periodically check for presence of master in order
- * to ensure one present.
+ * Harvest expired elements and listeners periodically. Spaces with the same storage all do this.
  */
 public class PeriodicHarvest {
-    //    private static final Logger log = LoggerFactory.getLogger(PeriodicHarvest.class);
+    private static final Logger log = LoggerFactory.getLogger(PeriodicHarvest.class);
     private final ScheduledExecutorService scheduler = Executors.newScheduledThreadPool(1);
     private SemiSpaceAdmin semiSpaceAdmin;
     private ScheduledFuture<?> handle;
@@ -58,9 +60,20 @@ public class PeriodicHarvest {
         if (handle != null) {
             cancelReaper();
         }
-        final Runnable harvester = new ScheduledSemiSpaceHarvester(semiSpaceAdmin);
-        handle = scheduler.scheduleAtFixedRate(harvester, 60, 15, SECONDS);
+        handle = scheduler.scheduleAtFixedRate(this::harvest, 60, 15, SECONDS);
+    }
 
+    /**
+     * An exception would have prevented all later harvests.
+     */
+    void harvest() {
+        try {
+            if (semiSpaceAdmin.getSpace() instanceof SemiSpace space) {
+                space.harvest();
+            }
+        } catch (RuntimeException e) {
+            log.error("Harvest failed. Trying again later.", e);
+        }
     }
 
     public void cancelReaper() {
