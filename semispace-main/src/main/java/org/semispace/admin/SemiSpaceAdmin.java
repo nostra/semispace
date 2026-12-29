@@ -38,11 +38,13 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.io.Serializable;
+import java.time.Clock;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.Date;
 import java.util.List;
+import java.util.Objects;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.SynchronousQueue;
 import java.util.concurrent.ThreadPoolExecutor;
@@ -52,6 +54,8 @@ public class SemiSpaceAdmin implements SemiSpaceAdminInterface {
     private static final Logger log = LoggerFactory.getLogger(SemiSpaceAdmin.class);
 
     private final SemiSpaceSerializer serializer;
+
+    private final Clock clock;
 
     private boolean master;
 
@@ -70,6 +74,14 @@ public class SemiSpaceAdmin implements SemiSpaceAdminInterface {
     private PeriodicHarvest periodicHarvest;
 
     public SemiSpaceAdmin(SemiSpaceInterface terraSpace, SemiSpaceSerializer serializer) {
+        this(terraSpace, serializer, Clock.systemUTC());
+    }
+
+    /**
+     * @param clock Decides when leases expire. TODO It is not used for measuring how long to wait.
+     */
+    public SemiSpaceAdmin(SemiSpaceInterface terraSpace, SemiSpaceSerializer serializer, Clock clock) {
+        this.clock = Objects.requireNonNull(clock, "Clock cannot be null");
         //*
         ThreadPoolExecutor tpe = new ThreadPoolExecutor(0, 5000,
                 5L, TimeUnit.SECONDS,
@@ -123,9 +135,16 @@ public class SemiSpaceAdmin implements SemiSpaceAdminInterface {
         return this.master;
     }
 
+    /**
+     * @return The clock of this instance, which is TODO not adjusted to the time of the master
+     */
+    Clock getClock() {
+        return clock;
+    }
+
     @Override
     public long calculateTime() {
-        return System.currentTimeMillis() - clockSkew;
+        return clock.millis() - clockSkew;
     }
 
     @Override
@@ -204,7 +223,7 @@ public class SemiSpaceAdmin implements SemiSpaceAdminInterface {
             log.info("Informing other masters of system time.");
             TimeAnswer ta = new TimeAnswer();
             ta.masterId = getSpaceId();
-            ta.timeFromMaster = Long.valueOf(System.currentTimeMillis());
+            ta.timeFromMaster = Long.valueOf(clock.millis());
             space.write(ta, 1000);
         }
     }
@@ -323,7 +342,7 @@ public class SemiSpaceAdmin implements SemiSpaceAdminInterface {
 
         // Need to test again as we may have been reset:
         if (!isMaster()) {
-            long systime = System.currentTimeMillis();
+            long systime = clock.millis();
             clockSkew = systime - incoming.timeFromMaster.longValue();
             log.info("Master has " + " [" + new Date(incoming.timeFromMaster.longValue()) + "]" + ", whereas I have ["
                     + new Date(systime) + "]. This gives a skew of " + clockSkew + ".");
@@ -349,7 +368,7 @@ public class SemiSpaceAdmin implements SemiSpaceAdminInterface {
     private void answerTimeQuery(TimeQuery tq) {
         if (isMaster() && !tq.isFinished.booleanValue()) {
             TimeAnswer answer = new TimeAnswer();
-            answer.timeFromMaster = Long.valueOf(System.currentTimeMillis());
+            answer.timeFromMaster = Long.valueOf(clock.millis());
             answer.masterId = getSpaceId();
             space.write(answer, 1000);
             log.info("Giving answer about time (which was found to be " + answer.timeFromMaster + ", which is "

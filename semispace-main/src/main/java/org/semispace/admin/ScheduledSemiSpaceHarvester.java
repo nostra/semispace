@@ -42,7 +42,7 @@ public class ScheduledSemiSpaceHarvester implements Runnable {
 
     public ScheduledSemiSpaceHarvester(SemiSpaceAdmin semiSpaceAdmin) {
         this.semiSpaceAdmin = semiSpaceAdmin;
-        this.lastCheck = System.currentTimeMillis();
+        this.lastCheck = semiSpaceAdmin.getClock().millis();
     }
 
     public void run() {
@@ -64,11 +64,11 @@ public class ScheduledSemiSpaceHarvester implements Runnable {
             // Rather unlikely that this method has been called if current instance is master
             return;
         }
-        if (lastCheck + MIN_CHECK_WAIT_MS > System.currentTimeMillis()) {
+        if (lastCheck + MIN_CHECK_WAIT_MS > semiSpaceAdmin.getClock().millis()) {
             // In order not to check too often
             return;
         }
-        lastCheck = System.currentTimeMillis();
+        lastCheck = semiSpaceAdmin.getClock().millis();
         IdentifyAdminQuery admin = semiSpaceAdmin.populateListOfAllSpaces(new ArrayList<IdentifyAdminQuery>());
         if (admin == null) {
             log.info("Assuming admin responsibility in current space, as admin instance was not found");

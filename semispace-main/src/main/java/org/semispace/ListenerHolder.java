@@ -31,9 +31,10 @@ import java.util.Map;
  */
 public class ListenerHolder {
     /**
-     * When the lease ends, in milliseconds since 1970
+     * When the lease ends, in milliseconds since 1970.
+     * Volatile, because one thread changes it while others read it.
      */
-    private long liveUntil;
+    private volatile long liveUntil;
     private final long id;
     private final SemiEventListener<SemiEvent> listener;
     private final Map<String, String> searchMap;

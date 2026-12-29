@@ -141,6 +141,8 @@ changed while it waits.
 
 ### T3. Inject the clock
 
+**Status:** done.
+
 1. Let `SemiSpaceAdmin` have a `java.time.Clock`. The existing constructor uses `Clock.systemUTC()`, and a new one accepts
    a clock. `calculateTime()` becomes `clock.millis() - clockSkew`.
 2. Use the same clock for the master time in `SemiSpaceAdmin`, and in `ScheduledSemiSpaceHarvester`.
@@ -162,7 +164,7 @@ would make the elements of other tests expire.
 
 ### T5. Use it in tests
 
-1. Add a `MutableClock` to the test sources, with `advance(Duration)`. Java only has clocks that run or stand still.
+1. Use `MutableClock` in the test sources, which has `advance(Duration)`. (Added in T3.)
 2. Replace `Thread.sleep` where a test waits for something to **expire**: leases and listeners in `SemiSpaceTest`,
    `SpaceTest` and `TerraSpaceTest`. Call `harvest()` directly.
 3. Do **not** use the clock where a test waits for another **thread**, such as in the tests of actors and notifications.
