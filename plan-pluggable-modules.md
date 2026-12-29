@@ -152,6 +152,8 @@ changed while it waits.
 
 ### T4. Let a test have its own space
 
+**Status:** done. Use `ClockAdmin.spaceWith(clock)` in the tests of `semispace-main`.
+
 `SemiSpace`, `HolderContainer` and `EventDistributor` are singletons shared by all tests. A test that moves the clock
 would make the elements of other tests expire.
 

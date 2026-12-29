@@ -92,19 +92,27 @@ public class SemiSpace implements SemiSpaceInterface {
     private static SemiSpace instance = null;
     private final AtomicLong listenerId = new AtomicLong();
     private final SemiSpaceStatistics statistics;
-    private final EventDistributor eventDistributor = EventDistributor.getInstance();
-    private HolderContainer elements = null;
+    private final HolderContainer elements = new HolderContainer();
     private transient Map<Long, ListenerHolder> listeners;
     private transient SemiSpaceAdminInterface admin;
     private transient SemiSpaceSerializer serializer;
 
 
     private SemiSpace(SemiSpaceSerializer serializer) {
-        elements = HolderContainer.retrieveContainer();
+        this(serializer, null);
+        setAdmin(new SemiSpaceAdmin(this, this.serializer));
+    }
+
+    /**
+     * For the benefit of tests, which need a space that is not shared with others.
+     *
+     * @param admin Must have been initialized
+     */
+    SemiSpace(SemiSpaceSerializer serializer, SemiSpaceAdminInterface admin) {
         listeners = new ConcurrentHashMap<>();
         statistics = new SemiSpaceStatistics();
         this.serializer = serializer;
-        setAdmin(new SemiSpaceAdmin(this, this.serializer));
+        this.admin = admin;
     }
 
     private static SemiSpaceSerializer findSerializer() {
@@ -290,7 +298,7 @@ public class SemiSpace implements SemiSpaceInterface {
     }
 
     private void distributeEvent(final DistributedEvent distributedEvent) {
-        final Runnable distRunnable = () -> eventDistributor.distributeEvent(distributedEvent);
+        final Runnable distRunnable = () -> notifyListeners(distributedEvent);
         if (!getAdmin().getThreadPool().isShutdown()) {
             try {
                 admin.getThreadPool().execute(distRunnable);

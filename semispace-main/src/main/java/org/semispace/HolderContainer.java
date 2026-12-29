@@ -43,7 +43,6 @@ import java.util.concurrent.locks.ReentrantReadWriteLock;
  * Container for holder elements.
  */
 public class HolderContainer {
-    private static final HolderContainer instance = new HolderContainer();
     private final AtomicLong idseq = new AtomicLong();
     private Map<String, HolderElement> heads = null;
     /**
@@ -51,12 +50,8 @@ public class HolderContainer {
      */
     private final ReentrantReadWriteLock rwl = new ReentrantReadWriteLock();
 
-    private HolderContainer() {
+    HolderContainer() {
         heads = new ConcurrentHashMap<>();
-    }
-
-    public static synchronized HolderContainer retrieveContainer() {
-        return instance;
     }
 
     public HolderElement next(String className) {

@@ -501,7 +501,9 @@ public class SemiSpaceTest {
     public void testFailingListenerDoesNotAffectOthers() throws InterruptedException {
         CountDownLatch notified = new CountDownLatch(1);
         SemiEventListener<SemiAvailabilityEvent> failing = event -> {
-            throw new IllegalStateException("Intentional exception from test");
+            var ise = new IllegalStateException("Intentional exception from test");
+            ise.setStackTrace(new StackTraceElement[0]);
+            throw ise;
         };
         SemiEventListener<SemiAvailabilityEvent> working = event -> notified.countDown();
         // Listeners with the shortest lifetime are notified first

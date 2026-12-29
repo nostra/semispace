@@ -27,9 +27,9 @@
 package org.semispace;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 import org.junit.jupiter.api.Test;
 import org.semispace.spi.SerializedObject;
 import org.slf4j.Logger;
@@ -43,8 +43,8 @@ public class HolderContainerTest {
 
     @Test
     public void testAlmostEmptyHolderContainer() {
-        HolderContainer hc = HolderContainer.retrieveContainer();
-        assertEquals(0, hc.size(), "This test requires that the other tests cleaned up after themselves: "+hc);
+        HolderContainer hc = new HolderContainer();
+        assertEquals(0, hc.size());
         Holder a = createHolder();
         final int orgsize = hc.size();
         hc.addHolder(a);
@@ -60,8 +60,8 @@ public class HolderContainerTest {
 
     @Test
     public void testHolderContainerWith2Elements() {
-        HolderContainer hc = HolderContainer.retrieveContainer();
-        assertEquals(0, hc.size(), "This test requires that the other tests cleaned up after themselves.");
+        HolderContainer hc = new HolderContainer();
+        assertEquals(0, hc.size());
         Holder a = createHolder();
         Holder b = createHolder();
         final int orgsize = hc.size();
@@ -73,13 +73,13 @@ public class HolderContainerTest {
         assertNotNull(hc.findById(a.getId(), a.getClassName()));
         assertNotNull(hc.findById(b.getId(), b.getClassName()));
 
-        assertTrue(a.getId() != b.getId());
+        assertNotEquals(a.getId(), b.getId());
 
-        assertTrue(hc.next(a.getClassName()) != null);
+        assertNotNull(hc.next(a.getClassName()));
 
         assertNotNull(hc.removeHolderById(a.getId(), a.getClassName()));
         assertEquals(orgsize + 1, hc.size());
-        assertTrue(hc.next(b.getClassName()) != null);
+        assertNotNull(hc.next(b.getClassName()));
         assertEquals(b.getId(), hc.readHolderWithId(b.getId()).getId());
         assertNotNull(hc.removeHolderById(b.getId(), b.getClassName()));
         HolderElement next = hc.next(b.getClassName());
@@ -96,7 +96,7 @@ public class HolderContainerTest {
 
     @Test
     public void testHolderContainer() {
-        HolderContainer hc = HolderContainer.retrieveContainer();
+        HolderContainer hc = new HolderContainer();
         Holder a = createHolder();
         Holder b = createHolder();
         Holder c = createHolder();
@@ -148,8 +148,8 @@ public class HolderContainerTest {
 
     @Test
     public void testIdentityOfRemovedElement() {
-        HolderContainer hc = HolderContainer.retrieveContainer();
-        assertEquals(0, hc.size(), "This test requires that the other tests cleaned up after themselves.");
+        HolderContainer hc = new HolderContainer();
+        assertEquals(0, hc.size());
         Holder a = createHolder();
         Holder b = createHolder();
         Holder c = createHolder();
@@ -177,8 +177,8 @@ public class HolderContainerTest {
 
     @Test
     public void testHavingFewElements() {
-        HolderContainer hc = HolderContainer.retrieveContainer();
-        assertEquals(0, hc.size(), "This test requires that the other tests cleaned up after themselves.");
+        HolderContainer hc = new HolderContainer();
+        assertEquals(0, hc.size());
         final int orgsize = hc.size(); // Using variable as it is cleaner
         Holder a = createHolder();
         Holder b = createHolder();
@@ -208,7 +208,7 @@ public class HolderContainerTest {
      */
     @Test
     public void testInsertionRate() {
-        HolderContainer hc = HolderContainer.retrieveContainer();
+        HolderContainer hc = new HolderContainer();
         final int orgsize = hc.size();
         final long startingId = id;
 
@@ -242,7 +242,7 @@ public class HolderContainerTest {
      */
     @Test
     public void testLookupWhileGroupsAreRemoved() throws Exception {
-        HolderContainer hc = HolderContainer.retrieveContainer();
+        HolderContainer hc = new HolderContainer();
         // Empty groups are only removed when the id sequence is at a multiple of 5000
         while (hc.incrementReturnNextId() % 5000 != 0) { // NOSONAR
         }
