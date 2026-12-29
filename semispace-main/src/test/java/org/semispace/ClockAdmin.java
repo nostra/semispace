@@ -29,7 +29,12 @@ public final class ClockAdmin implements SemiSpaceAdminInterface {
 
     /// A space which shares neither elements nor listeners with other spaces.
     public static SemiSpace spaceWith(Clock clock) {
-        return new SemiSpace(new JacksonSerializer(), new ClockAdmin(clock));
+        return spaceWith(clock, new HolderContainer());
+    }
+
+    /// Spaces with the same elements act as one distributed space, where each has an admin of its own.
+    static SemiSpace spaceWith(Clock clock, HolderContainer elements) {
+        return new SemiSpace(new JacksonSerializer(), new ClockAdmin(clock), elements);
     }
 
     private final Clock clock;

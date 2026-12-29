@@ -92,23 +92,26 @@ public class SemiSpace implements SemiSpaceInterface {
     private static SemiSpace instance = null;
     private final AtomicLong listenerId = new AtomicLong();
     private final SemiSpaceStatistics statistics;
-    private final HolderContainer elements = new HolderContainer();
+    private final HolderContainer elements;
     private transient Map<Long, ListenerHolder> listeners;
     private transient SemiSpaceAdminInterface admin;
     private transient SemiSpaceSerializer serializer;
 
 
     private SemiSpace(SemiSpaceSerializer serializer) {
-        this(serializer, null);
+        this(serializer, null, new HolderContainer());
         setAdmin(new SemiSpaceAdmin(this, this.serializer));
     }
 
     /**
-     * For the benefit of tests, which need a space that is not shared with others.
+     * For the benefit of tests, which need spaces that are separate from the regular one.
      *
-     * @param admin Must have been initialized
+     * @param admin    Must have been initialized
+     * @param elements Spaces with the same elements act as one distributed space. TODO Listeners are only notified of
+     *                 what is written in their own space.
      */
-    SemiSpace(SemiSpaceSerializer serializer, SemiSpaceAdminInterface admin) {
+    SemiSpace(SemiSpaceSerializer serializer, SemiSpaceAdminInterface admin, HolderContainer elements) {
+        this.elements = elements;
         listeners = new ConcurrentHashMap<>();
         statistics = new SemiSpaceStatistics();
         this.serializer = serializer;

@@ -201,6 +201,8 @@ would make the elements of other tests expire.
    `SemiSpace.builder().serializer(..).storage(..).build()`.
 5. Decide what to do with public methods that expose storage details: `writeToElements`, `readHolderById`,
    `findOrWaitLeaseForTemplate` and `findAllHolderIds`. They were made for modules that no longer exist.
+6. Let the spaces of `DistributedSpaceTest` share a `SpaceStorage` instead of a `HolderContainer`, so section F can run
+   the same tests with PostgreSQL.
 
 **Done when:** `semispace-main` does not mention `Holder*`, and the in-memory storage passes the contract tests.
 
@@ -215,8 +217,13 @@ Can be done in the current code, before any module is split out. It is the most 
 - **Waiting is tied to the in-memory storage.** A waiting `read` or `take` is woken by each element added of the same
   type, through `HolderContainer.waitHolder`. A database has no such method, and would need its own way of waiting.
   (Earlier, the wait was skipped if a non-matching element was present, which gave millions of lookups. This is fixed.)
+- **Events stay in the space where they occur.** Spaces which share elements act as one distributed space for `read` and
+  `take`, but a listener is not notified of what is written in another space.
 
-Steps:
+`DistributedSpaceTest` covers what works today: two spaces with an admin each, which share elements.
+
+Steps. Do step 4 first: when `read` and `take` wait for events, they would otherwise not be woken by an element written
+in another space, which they are today.
 
 1. Let blocking `read` and `take` wait for events, in the same way for all storages: register the waiter, look once,
    then look again when an available-event matches the template. Registering *before* looking avoids missing an element
@@ -224,12 +231,16 @@ Steps:
 2. Add a slow fallback lookup, such as every few seconds, for events lost with a connection.
 3. Remove `waitHolder`.
 4. Let events originate from the storage (`StorageEvent`) and not from `SemiSpace` after a write. Until B is done, an
-   adapter around `HolderContainer` does this.
+   adapter around `HolderContainer` does this. Listeners are then notified of what happens in all spaces with the same
+   storage. Add `listenerIsNotifiedOfElementWrittenElsewhere` to `DistributedSpaceTest`, which must fail before this
+   step. Also test that a listener gets each event once, and not once for each space. Remove the TODO about this in the
+   constructor of `SemiSpace`.
 
 **Define and document** what listeners can expect, as this must hold for both storages: order, whether an event can
 arrive twice, and that the element may be gone when the event arrives.
 
-**Done when:** waiting works without `waitHolder`, still with only a handful of lookups.
+**Done when:** waiting works without `waitHolder`, still with only a handful of lookups, and `DistributedSpaceTest`
+passes, including notification of elements written in another space.
 
 ---
 
