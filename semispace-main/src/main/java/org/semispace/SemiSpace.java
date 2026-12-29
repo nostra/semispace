@@ -39,6 +39,7 @@ import org.semispace.exception.SemiSpaceObjectException;
 import org.semispace.exception.SemiSpaceUsageException;
 import org.semispace.spi.SemiSpaceSerializer;
 import org.semispace.spi.SerializedObject;
+import org.semispace.spi.StorageEvent;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -107,8 +108,8 @@ public class SemiSpace implements SemiSpaceInterface {
      * For the benefit of tests, which need spaces that are separate from the regular one.
      *
      * @param admin    Must have been initialized
-     * @param elements Spaces with the same elements act as one distributed space. TODO Listeners are only notified of
-     *                 what is written in their own space.
+     * @param elements Spaces with the same elements act as one distributed space, where listeners are notified of
+     *                 what happens in all of them.
      */
     SemiSpace(SemiSpaceSerializer serializer, SemiSpaceAdminInterface admin, HolderContainer elements) {
         this.elements = elements;
@@ -116,6 +117,7 @@ public class SemiSpace implements SemiSpaceInterface {
         statistics = new SemiSpaceStatistics();
         this.serializer = serializer;
         this.admin = admin;
+        elements.subscribe(this::distributeEvent);
     }
 
     private static SemiSpaceSerializer findSerializer() {
@@ -156,6 +158,22 @@ public class SemiSpace implements SemiSpaceInterface {
             instance.admin.performInitialization();
         }
         return instance;
+    }
+
+    private static SemiEvent toSemiEvent(StorageEvent event) {
+        return switch (event.kind()) {
+            case AVAILABLE -> new SemiAvailabilityEvent(event.id());
+            case TAKEN -> new SemiTakenEvent(event.id());
+            case EXPIRED -> new SemiExpirationEvent(event.id());
+            case RENEWED -> new SemiRenewalEvent(event.id(), event.liveUntil().toEpochMilli());
+        };
+    }
+
+    /**
+     * @param start Value obtained from System.nanoTime()
+     */
+    private static long elapsedMsSince(long start) {
+        return TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start);
     }
 
     /**
@@ -282,25 +300,23 @@ public class SemiSpace implements SemiSpaceInterface {
     }
 
     /**
-     * This method is public for the benefit of the web services, which shortcuts the writing process.
      * All values are expected to be non-null and valid upon entry.
      */
-    public SemiLease writeToElements(String entryClassName, long durationMs, SerializedObject content, Map<String, String> searchMap) {
+    private SemiLease writeToElements(String entryClassName, long durationMs, SerializedObject content, Map<String, String> searchMap) {
         // Need to add holder within lock. This indicates that HolderContainer has some thread safety issues
         Holder holder = elements.addHolder(content, timeAfter(durationMs), entryClassName, searchMap);
 
         SemiLease lease = new ElementLease(holder, this);
         statistics.increaseWrite();
 
-        SemiAvailabilityEvent semiEvent = new SemiAvailabilityEvent(holder.getId());
-
-        distributeEvent(new DistributedEvent(holder.getClassName(), semiEvent,
-                holder.getSearchMap()));
-
         return lease;
     }
 
-    private void distributeEvent(final DistributedEvent distributedEvent) {
+    /**
+     * Called by the elements, also when the event was caused by another space.
+     */
+    private void distributeEvent(StorageEvent event) {
+        final DistributedEvent distributedEvent = new DistributedEvent(event.group(), toSemiEvent(event), event.searchMap());
         final Runnable distRunnable = () -> notifyListeners(distributedEvent);
         if (!getAdmin().getThreadPool().isShutdown()) {
             try {
@@ -312,7 +328,6 @@ public class SemiSpace implements SemiSpaceInterface {
             log.warn("Thread pool is shut down, not relaying event");
         }
     }
-
 
     @Override
     public <T> T read(T tmpl, long timeoutMs) {
@@ -368,13 +383,6 @@ public class SemiSpace implements SemiSpaceInterface {
             // An interrupted thread cannot wait, and would otherwise search continuously until the timeout
         } while (found == null && elapsedMsSince(start) < timeoutMs && !Thread.currentThread().isInterrupted());
         return found;
-    }
-
-    /**
-     * @param start Value obtained from System.nanoTime()
-     */
-    private static long elapsedMsSince(long start) {
-        return TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start);
     }
 
     @Override
@@ -711,42 +719,14 @@ public class SemiSpace implements SemiSpaceInterface {
      * @param isTake true if reason for the cancellation is a take.
      */
     protected boolean cancelElement(Long id, boolean isTake, String className) {
-        boolean success = false;
-
-        Holder elem = elements.removeHolderById(id.longValue(), className);
-        if (elem != null) {
-            if (elem.getId() != id.longValue()) {
-                throw new SemiSpaceInternalException("Sanity problem. Removed " + id.longValue() + " and got back element with id " + elem.getId());
-            }
-            success = true;
-            SemiEvent semiEvent = null;
-            if (isTake) {
-                semiEvent = new SemiTakenEvent(elem.getId());
-            } else {
-                semiEvent = new SemiExpirationEvent(elem.getId());
-            }
-            distributeEvent(new DistributedEvent(elem.getClassName(), semiEvent,
-                    elem.getSearchMap()));
-
-        }
-
-        return success;
+        return elements.remove(id, className, isTake ? StorageEvent.Kind.TAKEN : StorageEvent.Kind.EXPIRED);
     }
 
     /**
      * @return true if the object actually was renewed. (I.e. it exists and got a new lifetime.)
      */
     protected boolean renewElement(Holder holder, long durationMs) {
-        boolean success = false;
-        Holder elem = elements.findById(holder.getId(), holder.getClassName());
-        if (elem != null) {
-            elem.setLiveUntil(timeAfter(durationMs));
-            success = true;
-            distributeEvent(new DistributedEvent(elem.getClassName(), new SemiRenewalEvent(
-                    elem.getId(), elem.getLiveUntil()), elem.getSearchMap()));
-        }
-
-        return success;
+        return elements.renew(holder.getId(), holder.getClassName(), timeAfter(durationMs));
     }
 
     /**

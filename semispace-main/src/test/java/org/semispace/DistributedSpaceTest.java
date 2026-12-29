@@ -19,19 +19,25 @@
 package org.semispace;
 
 import module java.base;
-
-import org.junit.jupiter.api.Test;
-
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import org.junit.jupiter.api.Test;
+import org.semispace.event.SemiAvailabilityEvent;
+import org.semispace.event.SemiEvent;
+import org.semispace.event.SemiExpirationEvent;
+import org.semispace.event.SemiRenewalEvent;
+import org.semispace.event.SemiTakenEvent;
+
+import static java.util.stream.Collectors.counting;
+import static java.util.stream.Collectors.groupingBy;
 
 /// Two spaces which share elements, but have an admin each.
 class DistributedSpaceTest {
 
     private static final int QUANTITY = 2000;
 
-    private final Clock clock = new MutableClock(Instant.EPOCH);
+    private final MutableClock clock = new MutableClock(Instant.EPOCH);
 
     private final HolderContainer shared = new HolderContainer();
 
@@ -71,6 +77,48 @@ class DistributedSpaceTest {
 
             assertEquals(QUANTITY, takenHere.get() + takenThere.get());
         }
+    }
+
+    @Test
+    void listenerIsNotifiedOfElementWrittenElsewhere() {
+        var events = listenTo(there);
+
+        here.write(query(), 1000);
+
+        assertEquals(Map.of(SemiAvailabilityEvent.class, 1L), countByType(there, events));
+    }
+
+    @Test
+    void listenersInBothAreNotifiedOnceOfEachEvent() {
+        var eventsHere = listenTo(here);
+        var eventsThere = listenTo(there);
+
+        here.write(query(), 1000).renew(2000);
+        there.takeIfExists(query());
+        there.write(query(), 1000);
+        clock.advance(Duration.ofMillis(1001));
+        here.harvest();
+        there.harvest();
+
+        var expected = Map.of(
+            SemiAvailabilityEvent.class, 2L,
+            SemiRenewalEvent.class, 1L,
+            SemiTakenEvent.class, 1L,
+            SemiExpirationEvent.class, 1L);
+        assertEquals(expected, countByType(here, eventsHere));
+        assertEquals(expected, countByType(there, eventsThere));
+    }
+
+    private static Queue<SemiEvent> listenTo(SemiSpace space) {
+        var events = new ConcurrentLinkedQueue<SemiEvent>();
+        space.notify(query(), event -> events.add(event), 10_000);
+        return events;
+    }
+
+    /// Closes the thread pool of the space, as that waits until all notifications are done.
+    private static Map<Class<?>, Long> countByType(SemiSpace space, Queue<SemiEvent> events) {
+        space.getAdmin().getThreadPool().close();
+        return events.stream().collect(groupingBy(SemiEvent::getClass, counting()));
     }
 
     private static long takeAll(SemiSpace space) {

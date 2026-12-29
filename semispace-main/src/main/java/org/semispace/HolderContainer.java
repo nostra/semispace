@@ -29,21 +29,26 @@ package org.semispace;
 import org.semispace.exception.SemiSpaceObjectException;
 import org.semispace.exception.SemiSpaceUsageException;
 import org.semispace.spi.SerializedObject;
+import org.semispace.spi.StorageEvent;
 
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.locks.ReentrantReadWriteLock;
+import java.util.function.Consumer;
 
 /**
  * Container for holder elements.
  */
 public class HolderContainer {
     private final AtomicLong idseq = new AtomicLong();
+    private final List<Consumer<StorageEvent>> subscribers = new CopyOnWriteArrayList<>();
     private Map<String, HolderElement> heads = null;
     /**
      * Read / write lock
@@ -52,6 +57,19 @@ public class HolderContainer {
 
     HolderContainer() {
         heads = new ConcurrentHashMap<>();
+    }
+
+    /**
+     * @param subscriber Receives what happens to all elements, in the thread which causes it
+     */
+    void subscribe(Consumer<StorageEvent> subscriber) {
+        subscribers.add(subscriber);
+    }
+
+    private void publish(StorageEvent.Kind kind, Holder holder) {
+        StorageEvent event = new StorageEvent(kind, holder.getId(), holder.getClassName(), holder.getSearchMap(),
+                Instant.ofEpochMilli(holder.getLiveUntil()));
+        subscribers.forEach(subscriber -> subscriber.accept(event));
     }
 
     public HolderElement next(String className) {
@@ -63,6 +81,36 @@ public class HolderContainer {
         }
     }
 
+    /**
+     * Remove an element, and tell the subscribers why.
+     *
+     * @return false if the element did not exist
+     */
+    boolean remove(long id, String className, StorageEvent.Kind reason) {
+        Holder removed = removeHolderById(id, className);
+        if (removed == null) {
+            return false;
+        }
+        publish(reason, removed);
+        return true;
+    }
+
+    /**
+     * @return false if the element did not exist
+     */
+    boolean renew(long id, String className, long liveUntil) {
+        Holder holder = findById(id, className);
+        if (holder == null) {
+            return false;
+        }
+        holder.setLiveUntil(liveUntil);
+        publish(StorageEvent.Kind.RENEWED, holder);
+        return true;
+    }
+
+    /**
+     * Subscribers are not told.
+     */
     public Holder removeHolderById(long id, String className) {
         Holder toReturn = null;
         rwl.writeLock().lock();
@@ -115,7 +163,7 @@ public class HolderContainer {
     }
 
     /**
-     * Protected for the benefit of junit tests.
+     * Protected for the benefit of junit tests. Subscribers are not told.
      */
     protected void addHolder(Holder add) {
         rwl.writeLock().lock();
@@ -194,6 +242,7 @@ public class HolderContainer {
         long holderId = incrementReturnNextId();
         Holder holder = new Holder(content, liveUntil, entryClassName, holderId, searchMap);
         addHolder(holder);
+        publish(StorageEvent.Kind.AVAILABLE, holder);
         return holder;
     }
 
