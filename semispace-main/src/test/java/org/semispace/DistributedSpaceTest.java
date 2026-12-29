@@ -45,6 +45,30 @@ class DistributedSpaceTest {
 
     private final SemiSpace there = ClockAdmin.spaceWith(clock, shared);
 
+    private static Queue<SemiEvent> listenTo(SemiSpace space) {
+        var events = new ConcurrentLinkedQueue<SemiEvent>();
+        space.notify(query(), event -> events.add(event), 10_000);
+        return events;
+    }
+
+    /// Closes the thread pool of the space, as that waits until all notifications are done.
+    private static Map<Class<?>, Long> countByType(SemiSpace space, Queue<SemiEvent> events) {
+        space.getAdmin().getThreadPool().close();
+        return events.stream().collect(groupingBy(SemiEvent::getClass, counting()));
+    }
+
+    private static long takeAll(SemiSpace space) {
+        return Stream.generate(() -> space.takeIfExists(query()))
+                .takeWhile(Objects::nonNull)
+                .count();
+    }
+
+    private static NameValueQuery query() {
+        var query = new NameValueQuery();
+        query.name = "distributed";
+        return query;
+    }
+
     @Test
     void elementIsTakenFromBoth() {
         here.write(query(), 1000);
@@ -63,7 +87,19 @@ class DistributedSpaceTest {
 
             here.write(query(), 1000);
 
-            assertNotNull(taken.get());
+            assertNotNull(taken.get(1, TimeUnit.SECONDS));
+        }
+    }
+
+    @Test
+    void blockingTakeFindsElementWhenEventIsLost() throws Exception {
+        try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
+            var taken = executor.submit(() -> there.take(query(), 10_000));
+            Await.until("first search", () -> there.numberOfMissedTake() > 0);
+
+            shared.addHolder(elementWithoutEvent());
+
+            assertNotNull(taken.get(5, TimeUnit.SECONDS));
         }
     }
 
@@ -101,35 +137,16 @@ class DistributedSpaceTest {
         there.harvest();
 
         var expected = Map.of(
-            SemiAvailabilityEvent.class, 2L,
-            SemiRenewalEvent.class, 1L,
-            SemiTakenEvent.class, 1L,
-            SemiExpirationEvent.class, 1L);
+                SemiAvailabilityEvent.class, 2L,
+                SemiRenewalEvent.class, 1L,
+                SemiTakenEvent.class, 1L,
+                SemiExpirationEvent.class, 1L);
         assertEquals(expected, countByType(here, eventsHere));
         assertEquals(expected, countByType(there, eventsThere));
     }
 
-    private static Queue<SemiEvent> listenTo(SemiSpace space) {
-        var events = new ConcurrentLinkedQueue<SemiEvent>();
-        space.notify(query(), event -> events.add(event), 10_000);
-        return events;
-    }
-
-    /// Closes the thread pool of the space, as that waits until all notifications are done.
-    private static Map<Class<?>, Long> countByType(SemiSpace space, Queue<SemiEvent> events) {
-        space.getAdmin().getThreadPool().close();
-        return events.stream().collect(groupingBy(SemiEvent::getClass, counting()));
-    }
-
-    private static long takeAll(SemiSpace space) {
-        return Stream.generate(() -> space.takeIfExists(query()))
-            .takeWhile(Objects::nonNull)
-            .count();
-    }
-
-    private static NameValueQuery query() {
-        var query = new NameValueQuery();
-        query.name = "distributed";
-        return query;
+    private Holder elementWithoutEvent() {
+        var content = here.getSerializer().serialize(query());
+        return new Holder(content, 1000, NameValueQuery.class.getName(), 1, here.retrievePropertiesFromObject(query()));
     }
 }

@@ -214,22 +214,19 @@ Can be done in the current code, before any module is split out. It is the most 
 
 **Today:**
 
-- **Waiting is tied to the in-memory storage.** A waiting `read` or `take` is woken by each element added of the same
-  type, through `HolderContainer.waitHolder`. A database has no such method, and would need its own way of waiting.
-  (Earlier, the wait was skipped if a non-matching element was present, which gave millions of lookups. This is fixed.)
+- **Waiting is done with events.** A waiting `read` or `take` is only woken by elements which match, and also searches
+  every 2 seconds in case an event was lost. (Steps 1 and 2, done.)
 - **Events come from the elements.** Listeners are notified of what happens in all spaces with the same elements. (Step
   4, done.)
 
 `DistributedSpaceTest` covers what works today: two spaces with an admin each, which share elements.
 
-Steps. Step 4 was done first: when `read` and `take` wait for events, they would otherwise not be woken by an element
-written in another space, which they are today.
+Steps. Step 4 was done first, as `read` and `take` would otherwise not be woken by an element written in another space.
 
-1. Let blocking `read` and `take` wait for events, in the same way for all storages: register the waiter, look once,
-   then look again when an available-event matches the template. Registering *before* looking avoids missing an element
-   written in between.
-2. Add a slow fallback lookup, such as every few seconds, for events lost with a connection.
-3. Remove `waitHolder`.
+1. **Done.** Blocking `read` and `take` wait for events, in the same way for all storages. A `Waiter` is registered
+   *before* the first search, to avoid missing an element written in between.
+2. **Done.** Search every 2 seconds without being woken (`FALLBACK_SEARCH_MS`), for events lost with a connection.
+3. Remove `waitHolder`, and what only it uses in `HolderContainer` and `HolderElement`. It is no longer called.
 4. **Done.** Events originate from the storage (`StorageEvent`) and not from `SemiSpace` after a write. Until B is done,
    `HolderContainer` does this, by means of `subscribe`. `DistributedSpaceTest` tests that listeners are notified of
    elements written elsewhere, and get each event once, and not once for each space.

@@ -90,10 +90,15 @@ public class SemiSpace implements SemiSpaceInterface {
             return type.getFields();
         }
     };
+    /**
+     * How often a waiting read or take searches without being told to, in case an event was lost.
+     */
+    private static final long FALLBACK_SEARCH_MS = 2000;
     private static SemiSpace instance = null;
     private final AtomicLong listenerId = new AtomicLong();
     private final SemiSpaceStatistics statistics;
     private final HolderContainer elements;
+    private final Set<Waiter> waiters = ConcurrentHashMap.newKeySet();
     private transient Map<Long, ListenerHolder> listeners;
     private transient SemiSpaceAdminInterface admin;
     private transient SemiSpaceSerializer serializer;
@@ -117,7 +122,7 @@ public class SemiSpace implements SemiSpaceInterface {
         statistics = new SemiSpaceStatistics();
         this.serializer = serializer;
         this.admin = admin;
-        elements.subscribe(this::distributeEvent);
+        elements.subscribe(this::receiveEvent);
     }
 
     private static SemiSpaceSerializer findSerializer() {
@@ -315,6 +320,11 @@ public class SemiSpace implements SemiSpaceInterface {
     /**
      * Called by the elements, also when the event was caused by another space.
      */
+    private void receiveEvent(StorageEvent event) {
+        waiters.forEach(waiter -> waiter.receive(event));
+        distributeEvent(event);
+    }
+
     private void distributeEvent(StorageEvent event) {
         final DistributedEvent distributedEvent = new DistributedEvent(event.group(), toSemiEvent(event), event.searchMap());
         final Runnable distRunnable = () -> notifyListeners(distributedEvent);
@@ -354,35 +364,38 @@ public class SemiSpace implements SemiSpaceInterface {
     public SerializedObject findOrWaitLeaseForTemplate(Map<String, String> templateSet, long timeoutMs, boolean isToTakeTheLease) {
         // Not measured with the clock used for leases, as that may be adjusted while waiting
         final long start = System.nanoTime();
-        String className = templateSet.get("class");
-        if (templateSet.get(SemiSpace.ADMIN_GROUP_IS_FLAGGED) != null) {
-            className = InternalQuery.class.getName();
+        final Waiter waiter = new Waiter(groupOf(templateSet), templateSet);
+        // Before the first search, in order to not miss an element written just after it
+        waiters.add(waiter);
+        if (isToTakeTheLease) {
+            statistics.increaseBlockingTake();
+        } else {
+            statistics.increaseBlockingRead();
         }
-        SerializedObject found = null;
-        do {
-            final long remainingMs = timeoutMs - elapsedMsSince(start);
-            if (isToTakeTheLease) {
-                statistics.increaseBlockingTake();
-            } else {
-                statistics.increaseBlockingRead();
+        try {
+            SerializedObject found = findLeaseForTemplate(templateSet, isToTakeTheLease);
+            long remainingMs = timeoutMs;
+            while (found == null && remainingMs > 0) {
+                waiter.await(Math.min(remainingMs, FALLBACK_SEARCH_MS));
+                found = findLeaseForTemplate(templateSet, isToTakeTheLease);
+                remainingMs = timeoutMs - elapsedMsSince(start);
             }
-
-            final long seenId = elements.lastAddedId(className);
-            found = findLeaseForTemplate(templateSet, isToTakeTheLease);
-
-            if (found == null && remainingMs > 0) {
-                Thread.yield(); // Need to yield to avoid rare deadlock
-                elements.waitHolder(className, seenId, remainingMs);
-            }
+            return found;
+        } catch (InterruptedException _) {
+            Thread.currentThread().interrupt();
+            return null;
+        } finally {
+            waiters.remove(waiter);
             if (isToTakeTheLease) {
                 statistics.decreaseBlockingTake();
             } else {
                 statistics.decreaseBlockingRead();
             }
+        }
+    }
 
-            // An interrupted thread cannot wait, and would otherwise search continuously until the timeout
-        } while (found == null && elapsedMsSince(start) < timeoutMs && !Thread.currentThread().isInterrupted());
-        return found;
+    private static String groupOf(Map<String, String> templateSet) {
+        return templateSet.get(ADMIN_GROUP_IS_FLAGGED) == null ? templateSet.get("class") : InternalQuery.class.getName();
     }
 
     @Override
@@ -399,12 +412,7 @@ public class SemiSpace implements SemiSpaceInterface {
         if (templateSet.get("class") == null) {
             throw new SemiSpaceObjectException("Did not expect classname to be null");
         }
-        String className = templateSet.get("class");
-        if (templateSet.get(SemiSpace.ADMIN_GROUP_IS_FLAGGED) != null) {
-            className = InternalQuery.class.getName();
-        }
-
-        HolderElement next = elements.next(className);
+        HolderElement next = elements.next(groupOf(templateSet));
         Holder found = null;
         List<Holder> toEvict = new ArrayList<>();
         if (next != null) {

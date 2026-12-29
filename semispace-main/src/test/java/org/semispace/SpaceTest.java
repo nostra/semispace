@@ -94,7 +94,7 @@ public class SpaceTest {
     @Test
     public void testTimeout() {
         MutableClock clock = new MutableClock(Instant.EPOCH);
-        SemiSpace space = ClockAdmin.spaceWith(clock);
+        SemiSpace ownSpace = ClockAdmin.spaceWith(clock);
         FieldHolder entry = new FieldHolder();
         entry.setFieldA("c");
         entry.setFieldB("d");
@@ -102,11 +102,11 @@ public class SpaceTest {
         templ.setFieldA(entry.getFieldA());
         templ.setFieldB(entry.getFieldB());
 
-        space.write(entry, 100);
-        assertNotNull(space.read(templ, 30));
+        ownSpace.write(entry, 100);
+        assertNotNull(ownSpace.read(templ, 30));
 
         clock.advance(Duration.ofMillis(105));
-        assertNull(space.readIfExists(entry), "Space must honor timeout");
+        assertNull(ownSpace.readIfExists(entry), "Space must honor timeout");
     }
 
     @Test

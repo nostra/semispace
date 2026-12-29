@@ -90,15 +90,15 @@ public class TerraSpaceTest {
     @Test
     public void testRead() {
         MutableClock clock = new MutableClock(Instant.EPOCH);
-        SemiSpace space = ClockAdmin.spaceWith(clock);
+        SemiSpace ownSpace = ClockAdmin.spaceWith(clock);
         FieldHolder fh = new FieldHolder();
         fh.setFieldA("a");
         fh.setFieldB("b");
 
-        space.write(fh, 100);
-        assertNotNull(space.readIfExists(fh));
+        ownSpace.write(fh, 100);
+        assertNotNull(ownSpace.readIfExists(fh));
         clock.advance(Duration.ofMillis(110));
-        assertNull(space.takeIfExists(fh));
+        assertNull(ownSpace.takeIfExists(fh));
     }
 
     @Test

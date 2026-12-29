@@ -246,18 +246,18 @@ public class NotificationTest {
     @Test
     public void testListenerExpiration() {
         MutableClock clock = new MutableClock(Instant.EPOCH);
-        SemiSpace space = ClockAdmin.spaceWith(clock);
+        SemiSpace ownSpace = ClockAdmin.spaceWith(clock);
         ToBeNotified a = new ToBeNotified(false);
         ToBeNotified stillAlive = new ToBeNotified(false);
 
-        SemiEventRegistration notifyA = space.notify(new NoticeA(), a, 150);
-        space.notify(new NoticeA(), stillAlive, 10000);
+        SemiEventRegistration notifyA = ownSpace.notify(new NoticeA(), a, 150);
+        ownSpace.notify(new NoticeA(), stillAlive, 10000);
 
         clock.advance(Duration.ofMillis(160));
-        insertIntoSpace(space, 101010);
+        insertIntoSpace(ownSpace, 101010);
         Await.until("notification", () -> stillAlive.getNotified() == 1);
         assertEquals(0, a.getNotified(), "An expired listener shall not be notified");
-        assertNotNull(space.takeIfExists(new NoticeA()), "Recently inserted element should not be null");
+        assertNotNull(ownSpace.takeIfExists(new NoticeA()), "Recently inserted element should not be null");
         assertFalse(notifyA.getLease().cancel(), "When cancelling a timed out lease, the result should be false");
     }
 
