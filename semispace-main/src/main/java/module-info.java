@@ -16,8 +16,7 @@ module org.semispace {
     exports org.semispace.admin;
     exports org.semispace.event;
 
-    // Messages of actors and admin are read by the serializer. The module is not present when it is not used.
+    // Messages of actors are read by the serializer. The module is not present when it is not used.
     opens org.semispace to tools.jackson.databind;
     opens org.semispace.actor to tools.jackson.databind;
-    opens org.semispace.admin to tools.jackson.databind;
 }

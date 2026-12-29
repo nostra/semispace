@@ -21,18 +21,25 @@ package org.semispace.admin;
 import module java.base;
 
 import org.junit.jupiter.api.Test;
+import org.semispace.ClockAdmin;
 import org.semispace.MutableClock;
-import org.semispace.serializer.jackson.JacksonSerializer;
+import org.semispace.NameValueQuery;
+import org.semispace.SemiSpace;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
-class AdminClockTest {
+class SemiSpaceAdminTest {
 
     private final MutableClock clock = new MutableClock(Instant.ofEpochMilli(1_000));
 
+    private final SemiSpace space = ClockAdmin.spaceWith(clock);
+
+    private final SemiSpaceAdmin admin = new SemiSpaceAdmin(space, clock);
+
     @Test
     void timeFollowsClock() {
-        var admin = new SemiSpaceAdmin(new JunitSpace(), new JacksonSerializer(), clock);
         assertEquals(1_000, admin.calculateTime());
 
         clock.advance(Duration.ofMillis(5));
@@ -41,28 +48,26 @@ class AdminClockTest {
     }
 
     @Test
-    void presenceOfMasterIsCheckedAtMostEverySecondMinute() {
-        var checks = new AtomicInteger();
-        var admin = new SemiSpaceAdmin(new JunitSpace(), new JacksonSerializer(), clock) {
-            @Override
-            protected IdentifyAdminQuery populateListOfAllSpaces(List<IdentifyAdminQuery> admins) {
-                checks.incrementAndGet();
-                return new IdentifyAdminQuery();
-            }
-        };
-        var harvester = new ScheduledSemiSpaceHarvester(admin);
+    void initializationDoesNotUseTheSpace() {
+        assertFalse(admin.hasBeenInitialized());
 
-        clock.advance(Duration.ofSeconds(119));
-        harvester.run();
-        assertEquals(0, checks.get());
+        admin.performInitialization();
+        // Does no harm the second time
+        admin.performInitialization();
+        admin.removeShutDownHook();
 
-        clock.advance(Duration.ofSeconds(1));
-        harvester.run();
-        harvester.run();
-        assertEquals(1, checks.get());
+        assertTrue(admin.hasBeenInitialized());
+        assertEquals(0, space.numberOfWrite());
+        assertEquals(0, space.numberOfMissedRead() + space.numberOfMissedTake());
+    }
 
-        clock.advance(Duration.ofMinutes(2));
-        harvester.run();
-        assertEquals(2, checks.get());
+    @Test
+    void harvestRemovesExpiredElements() {
+        space.write(new NameValueQuery(), 100);
+        clock.advance(Duration.ofMillis(101));
+
+        new PeriodicHarvest(admin).harvest();
+
+        assertEquals(0, space.numberOfSpaceElements());
     }
 }

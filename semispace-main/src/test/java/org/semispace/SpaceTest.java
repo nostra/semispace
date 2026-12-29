@@ -45,7 +45,6 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
 import org.junit.jupiter.api.TestInstance.Lifecycle;
-import org.semispace.admin.IdentifyAdminQuery;
 import org.semispace.admin.SemiSpaceAdminInterface;
 import org.semispace.event.SemiAvailabilityEvent;
 import org.semispace.event.SemiEvent;
@@ -133,36 +132,6 @@ public class SpaceTest {
         assertTrue(time < systime, "Read should block for the indicated time. It did not. Got systime " + systime
                 + " which should (but is not) greater than estimated time " + time);
     }
-
-    @Test
-    public void testAdminQueryObject() {
-        IdentifyAdminQuery iaq = new IdentifyAdminQuery();
-        iaq.hasAnswered = Boolean.FALSE;
-        assertNull(space.takeIfExists(iaq));
-
-        space.write(iaq, SemiSpace.ONE_DAY);
-        IdentifyAdminQuery answer = new IdentifyAdminQuery();
-        answer.hasAnswered = Boolean.TRUE;
-        assertNotNull(space.read(answer, 6500), "Answer should have been put into space");
-
-        assertNotNull(space.takeIfExists(iaq), "Should not be eaten by space.");
-        assertNotNull(space.takeIfExists(answer));
-    }
-
-    @Test
-    public void testAnswerOfAdminQuery() {
-        IdentifyAdminQuery iaq = new IdentifyAdminQuery();
-        iaq.hasAnswered = Boolean.FALSE;
-        space.write(iaq, SemiSpace.ONE_DAY);
-
-        IdentifyAdminQuery want = new IdentifyAdminQuery();
-        want.hasAnswered = Boolean.TRUE;
-
-        IdentifyAdminQuery answer = space.take(want, 6500);
-        assertNotNull(answer, "Admin element makes sure that identity queries are answered.");
-        assertNotNull(space.takeIfExists(iaq), "Need to remove query for admin element");
-    }
-
 
     @Test
     public void testSameButDifferentObject() {

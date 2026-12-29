@@ -26,7 +26,6 @@
 
 package org.semispace;
 
-import org.semispace.admin.InternalQuery;
 import org.semispace.admin.SemiSpaceAdmin;
 import org.semispace.admin.SemiSpaceAdminInterface;
 import org.semispace.event.SemiAvailabilityEvent;
@@ -82,7 +81,6 @@ public class SemiSpace implements SemiSpaceInterface {
      * One day in milliseconds
      */
     public static final long ONE_DAY = 86_400_000L;
-    private static final String ADMIN_GROUP_IS_FLAGGED = "adminGroupIsFlagged";
     private static final Logger log = LoggerFactory.getLogger(SemiSpace.class);
     /**
      * Thread safe cache, which does not prevent classes from being unloaded.
@@ -109,7 +107,7 @@ public class SemiSpace implements SemiSpaceInterface {
 
     private SemiSpace(SemiSpaceSerializer serializer, SpaceStorage storage) {
         this(serializer, null, storage);
-        setAdmin(new SemiSpaceAdmin(this, this.serializer));
+        setAdmin(new SemiSpaceAdmin(this));
     }
 
     /**
@@ -319,9 +317,6 @@ public class SemiSpace implements SemiSpaceInterface {
     private SemiLease writeInternally(Object entry, long durationMs) {
         Objects.requireNonNull(entry, "Entry cannot be null");
         String entryClassName = entry.getClass().getName();
-        if (entry instanceof InternalQuery) {
-            entryClassName = InternalQuery.class.getName();
-        }
         SerializedObject content = serializer.serialize(entry);
         Map<String, String> searchMap = retrievePropertiesFromObject(entry);
         StoredEntry stored = storage.insert(entryClassName, searchMap, content, Duration.ofMillis(durationMs));
@@ -367,16 +362,14 @@ public class SemiSpace implements SemiSpaceInterface {
     }
 
     /**
-     * Public for the benefit of the webservices interface.
-     *
      * @param timeoutMs        how long to wait in milliseconds. If zero or negative, query once.
      * @param isToTakeTheLease true if the element shall be marked as taken.
      * @return Serialized version of data, if found, or null
      */
-    public SerializedObject findOrWaitLeaseForTemplate(Map<String, String> templateSet, long timeoutMs, boolean isToTakeTheLease) {
+    private SerializedObject findOrWaitLeaseForTemplate(Map<String, String> templateSet, long timeoutMs, boolean isToTakeTheLease) {
         // Not measured with the clock used for leases, as that may be adjusted while waiting
         final long start = System.nanoTime();
-        final Waiter waiter = new Waiter(groupOf(templateSet), templateSet);
+        final Waiter waiter = new Waiter(templateSet.get("class"), templateSet);
         // Before the first search, in order to not miss an element written just after it
         waiters.add(waiter);
         if (isToTakeTheLease) {
@@ -406,10 +399,6 @@ public class SemiSpace implements SemiSpaceInterface {
         }
     }
 
-    private static String groupOf(Map<String, String> templateSet) {
-        return templateSet.get(ADMIN_GROUP_IS_FLAGGED) == null ? templateSet.get("class") : InternalQuery.class.getName();
-    }
-
     @Override
     public <T> T readIfExists(T tmpl) {
         Objects.requireNonNull(tmpl, "Template cannot be null");
@@ -425,10 +414,10 @@ public class SemiSpace implements SemiSpaceInterface {
         }
         Optional<StoredEntry> found;
         if (isToTakeTheLease) {
-            found = storage.take(groupOf(templateSet), templateSet);
+            found = storage.take(templateSet.get("class"), templateSet);
             found.ifPresentOrElse(_ -> statistics.increaseTake(), statistics::increaseMissedTake);
         } else {
-            found = storage.find(groupOf(templateSet), templateSet);
+            found = storage.find(templateSet.get("class"), templateSet);
             found.ifPresentOrElse(_ -> statistics.increaseRead(), statistics::increaseMissedRead);
         }
         return found.map(StoredEntry::content).orElse(null);
@@ -478,9 +467,6 @@ public class SemiSpace implements SemiSpaceInterface {
             map.put("class", "class "+examine.getClass().toString());
         }*/
 
-        if (examine instanceof InternalQuery) {
-            map.put(SemiSpace.ADMIN_GROUP_IS_FLAGGED, "true");
-        }
         // Need to rename class entry in order to separate on class elements.
         String className = map.remove("class");
         map.put("class", className.substring("class ".length()));

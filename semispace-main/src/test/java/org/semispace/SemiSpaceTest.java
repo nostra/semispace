@@ -34,13 +34,11 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import org.junit.jupiter.api.Test;
-import org.semispace.admin.IdentifyAdminQuery;
 import org.semispace.admin.SemiSpaceAdmin;
 import org.semispace.admin.SemiSpaceAdminInterface;
 import org.semispace.event.SemiAvailabilityEvent;
 import org.semispace.event.SemiEvent;
 import org.semispace.exception.SemiSpaceUsageException;
-import org.semispace.serializer.jackson.JacksonSerializer;
 import org.semispace.spi.StoredEntry;
 
 import java.time.Duration;
@@ -93,7 +91,7 @@ public class SemiSpaceTest {
         fh.setFieldB("b");
         SemiLease lease = regularSpace.write(fh, 1000);
         SemiSpaceAdminInterface oldAdmin = regularSpace.getAdmin();
-        var admin = new SemiSpaceAdmin(regularSpace, JacksonSerializer.jacksonSerializerFactory(false));
+        var admin = new SemiSpaceAdmin(regularSpace);
         admin.performInitialization();
         regularSpace.setAdmin(admin);
         assertTrue(lease.cancel());
@@ -141,16 +139,6 @@ public class SemiSpaceTest {
         assertEquals(3, props.size());
         assertNotNull(props.get("class"));
         assertEquals(holder.getClass().getName(), props.get("class"));
-    }
-
-    @Test
-    public void testRetrieveAdminPropertiesFromObject() {
-        IdentifyAdminQuery iaq = new IdentifyAdminQuery();
-        iaq.hasAnswered = Boolean.FALSE;
-        Map<String, String> props = space.retrievePropertiesFromObject(iaq);
-        assertEquals(3, props.size(), "Admin element has an extra (internal) entry");
-        assertNotNull(props.get("class"));
-        assertEquals(iaq.getClass().getName(), props.get("class"));
     }
 
     /**

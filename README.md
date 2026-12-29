@@ -59,6 +59,7 @@ which a storage must pass.
   `requires org.semispace.serializer.jackson`.
 * `SemiSpaceSerializer` is moved to the package `org.semispace.spi`, and has new methods.
 * `SemiSpace.readHolderById` is replaced by `findById`, and `findAllHolderIds` is removed.
+* `SemiSpaceAdmin` no longer elects a master among several spaces, and does not take a serializer.
 
 ### Allowing your own classes as actor payload
 
@@ -77,27 +78,3 @@ SemiSpaceInterface space = SemiSpace.retrieveSpace(JacksonSerializer.allowing("o
 * Use `JacksonSerializer.allowingXml(..)` for XML.
 
 A refused payload is not delivered to the actor. This is logged as an error naming the class.
-
-### Jitpack (alternative to Maven Central)
-
-You can use https://jitpack.io/#nostra/semispace to fetch the SemiSpace binaries. See
-the [JitPack homepage](https://jitpack.io/) for details.
-
-You need to merge the following settings together with your existing maven setup:
-
-```
-    <repositories>
-        <repository>
-            <id>jitpack.io</id>
-            <url>https://jitpack.io</url>
-        </repository>
-    </repositories>
-
-    <dependencies>
-        <dependency>
-            <groupId>com.github.nostra.semispace</groupId>
-            <artifactId>semispace-main</artifactId>
-            <version>2.0.0</version>
-        </dependency>
-    </dependencies>
-``` 

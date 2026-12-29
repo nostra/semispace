@@ -20,6 +20,8 @@
 *----------------------------------+------------+
 | Methods in SemiSpace | readHolderById is replaced by findById, which does not return expired elements. findAllHolderIds is removed |
 *----------------------------------+------------+
+| Master election and clock skew are removed | The storage decides what the time is |
+*----------------------------------+------------+
 | Expired elements | Are only removed by the periodic harvest, and the event about it may be later than before. An expired element can no longer be renewed |
 *----------------------------------+------------+
 | SemiSpaceSerializer is moved to org.semispace.spi, and has new methods | The type is kept apart from the content, and methods in SemiSpace use SerializedObject instead of an XML string |

@@ -223,7 +223,7 @@ public class TerraSpaceTest {
             templ.setFieldB("" + i);
             long takeOp = System.currentTimeMillis();
             FieldHolder x = space.takeIfExists(templ);
-            assertNotNull(x, "Notice that this may be due to slow computer... Missing element at " + i +
+            assertNotNull(x, () -> "Notice that this may be due to slow computer... Missing element at " + templ.getFieldB() +
                     ". Retake gave " + space.take(templ, 100) + " Time left: " + (System.currentTimeMillis() - stopAt) +
                     ". Last takeIfExistOp: " + (System.currentTimeMillis() - takeOp) + ". " +
                     "Statistics " + ((SemiSpace) space).getStatistics());

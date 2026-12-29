@@ -53,11 +53,6 @@ public final class ClockAdmin implements SemiSpaceAdminInterface {
     }
 
     @Override
-    public boolean isMaster() {
-        return true;
-    }
-
-    @Override
     public long calculateTime() {
         return clock.millis();
     }
@@ -70,10 +65,5 @@ public final class ClockAdmin implements SemiSpaceAdminInterface {
     @Override
     public ExecutorService getThreadPool() {
         return pool;
-    }
-
-    @Override
-    public void notifyAboutEvent(DistributedEvent event) {
-        // Nothing needs to be known about events
     }
 }
