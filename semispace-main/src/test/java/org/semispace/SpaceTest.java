@@ -50,6 +50,9 @@ import org.semispace.admin.SemiSpaceAdminInterface;
 import org.semispace.event.SemiAvailabilityEvent;
 import org.semispace.event.SemiEvent;
 
+import java.time.Duration;
+import java.time.Instant;
+
 @TestInstance(Lifecycle.PER_CLASS)
 public class SpaceTest {
     private SemiSpaceInterface space;
@@ -90,6 +93,8 @@ public class SpaceTest {
 
     @Test
     public void testTimeout() {
+        MutableClock clock = new MutableClock(Instant.EPOCH);
+        SemiSpace space = ClockAdmin.spaceWith(clock);
         FieldHolder entry = new FieldHolder();
         entry.setFieldA("c");
         entry.setFieldB("d");
@@ -100,22 +105,17 @@ public class SpaceTest {
         space.write(entry, 100);
         assertNotNull(space.read(templ, 30));
 
-        try {
-            Thread.sleep(105);
-        } catch (InterruptedException ignored) {
-            // Ignore
-        }
+        clock.advance(Duration.ofMillis(105));
         assertNull(space.readIfExists(entry), "Space must honor timeout");
     }
 
     @Test
-    public void testDoNotQueryWithIdentity() throws InterruptedException {
+    public void testDoNotQueryWithIdentity() {
         FieldHolder entry = new FieldHolder();
         entry.setFieldA("c");
         entry.setFieldB("d");
 
         space.write(entry, 250);
-        Thread.sleep(50);
         assertNotNull(space.readIfExists(entry));
         assertNotNull(space.takeIfExists(entry));
     }
@@ -135,17 +135,18 @@ public class SpaceTest {
     }
 
     @Test
-    public void testAdminQueryObject() throws InterruptedException {
+    public void testAdminQueryObject() {
         IdentifyAdminQuery iaq = new IdentifyAdminQuery();
         iaq.hasAnswered = Boolean.FALSE;
         assertNull(space.takeIfExists(iaq));
 
         space.write(iaq, SemiSpace.ONE_DAY);
-        Thread.sleep(1000);
-        assertNotNull(space.takeIfExists(iaq), "Should not be eaten by space.");
-        iaq.hasAnswered = Boolean.TRUE;
+        IdentifyAdminQuery answer = new IdentifyAdminQuery();
+        answer.hasAnswered = Boolean.TRUE;
+        assertNotNull(space.read(answer, 6500), "Answer should have been put into space");
 
-        assertNotNull(space.takeIfExists(iaq), "Answer should have been put into space");
+        assertNotNull(space.takeIfExists(iaq), "Should not be eaten by space.");
+        assertNotNull(space.takeIfExists(answer));
     }
 
     @Test
@@ -211,7 +212,7 @@ public class SpaceTest {
     }
 
     @Test
-    public void testNotification() throws InterruptedException {
+    public void testNotification() {
         FieldHolder fh = new FieldHolder();
         fh.setFieldA("notify");
         NotificationTestListener listener = new NotificationTestListener();
@@ -219,14 +220,13 @@ public class SpaceTest {
         assertNotNull(reg);
         assertFalse(listener.notified);
         space.write(fh, 1000);
-        // Cannot check notified here, unless first sleeping 
-        assertNotNull(space.take(fh, 1000), "Taking the object first, as this also will sleep for the desired amount of time. The object should exist.");
-        Thread.sleep(250);
-        assertTrue(listener.notified, "The listener shall have been notified sometime during the write process.");
+        assertNotNull(space.take(fh, 1000), "The object should exist.");
+        Await.until("notification", () -> listener.notified);
+        assertTrue(reg.getLease().cancel());
     }
 
     protected static class NotificationTestListener implements SemiEventListener {
-        protected boolean notified = false;
+        protected volatile boolean notified = false;
 
         public void notify(SemiEvent theEvent) {
             if (theEvent instanceof SemiAvailabilityEvent) {

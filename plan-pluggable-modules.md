@@ -21,9 +21,9 @@ modules depended on `semispace-main`, Maven would refuse the cycle, also in test
 ## Order and independence
 
 ```
-0. Contracts (done) ── A. Serialization (done) ── T. Time ──┬── B. Storage ────────────┐
-                                                            ├── C. Events and waiting ─┼── E. Release ── F. PostgreSQL
-                                                            └── D. Startup ────────────┘
+0. Contracts (done) ── A. Serialization (done) ── T. Time (done) ──┬── B. Storage ────────────┐
+                                                                   ├── C. Events and waiting ─┼── E. Release ── F. PostgreSQL
+                                                                   └── D. Startup ────────────┘
 ```
 
 - Section T comes before the rest. It makes tests of expiry fast and reliable, which B, C and D all benefit from.
@@ -165,6 +165,8 @@ would make the elements of other tests expire.
    seconds to start, which is too much for each test.
 
 ### T5. Use it in tests
+
+**Status:** done. Use `Await.until(..)` to wait for another thread.
 
 1. Use `MutableClock` in the test sources, which has `advance(Duration)`. (Added in T3.)
 2. Replace `Thread.sleep` where a test waits for something to **expire**: leases and listeners in `SemiSpaceTest`,

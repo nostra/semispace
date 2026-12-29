@@ -44,6 +44,8 @@ import org.semispace.event.SemiEvent;
 import org.semispace.exception.SemiSpaceUsageException;
 import org.semispace.serializer.jackson.JacksonSerializer;
 
+import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -55,11 +57,12 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 
 @TestInstance(Lifecycle.PER_CLASS)
 public class SemiSpaceTest {
     protected static class JunitIdListener implements SemiEventListener {
-        private long id;
+        private volatile long id;
 
         @Override
         public void notify(SemiEvent theEvent) {
@@ -117,7 +120,7 @@ public class SemiSpaceTest {
     }
 
     @Test
-    public void testRetrievalOfHolderById() throws InterruptedException {
+    public void testRetrievalOfHolderById() {
         FieldHolder fh = new FieldHolder();
         fh.setFieldA("a");
         fh.setFieldB("b");
@@ -126,8 +129,7 @@ public class SemiSpaceTest {
         JunitIdListener jid = new JunitIdListener();
         SemiEventRegistration reg = space.notify(fh, jid, 5000);
         space.write(fh, 2500);
-        Thread.sleep(200);
-        assertTrue(jid.getId() > 0);
+        Await.until("notification", () -> jid.getId() > 0);
         Holder read = space.readHolderById(jid.getId());
         assertNotNull(read);
         assertEquals(fh.getClass().getName(), read.getClassName());
@@ -251,42 +253,36 @@ public class SemiSpaceTest {
      */
 
     @Test
-    public void testNotificationStatistics() throws InterruptedException {
-        // I know the stats are defensively copied
-        SemiSpaceStatistics before = space.getStatistics();
-
-        space.harvest();
+    public void testNotificationStatistics() {
+        MutableClock clock = new MutableClock(Instant.EPOCH);
+        SemiSpace space = ClockAdmin.spaceWith(clock);
         JunitEventListener listener = new JunitEventListener();
         FieldHolder fh = new FieldHolder();
         fh.setFieldA("a");
         fh.setFieldB("b");
         space.notify(fh, listener, 400);
-        assertEquals(before.getNumberOfListeners() + 1, space.getStatistics().getNumberOfListeners());
+        assertEquals(1, space.getStatistics().getNumberOfListeners());
         space.write(fh, 300);
-        Thread.sleep(100);
-        assertEquals(1, listener.getCount());
-        Thread.sleep(450);
+        Await.until("notification", () -> listener.getCount() == 1);
+        clock.advance(Duration.ofMillis(450));
         space.harvest();
-        assertEquals(before.getNumberOfListeners(), space.getStatistics().getNumberOfListeners());
+        assertEquals(0, space.getStatistics().getNumberOfListeners());
     }
 
     /**
      * The purpose of this test is to figure out what happens when you
      * have a take in the notify. All elements should get notified, even
      * when it does not exist anymore.
-     *
-     * @throws InterruptedException
      */
     @Test
-
-    public void testTakeDuringNotify() throws InterruptedException {
-        space.harvest();
+    public void testTakeDuringNotify() {
+        SemiSpace space = ClockAdmin.spaceWith(new MutableClock(Instant.EPOCH));
         SemiSpaceStatistics before = space.getStatistics();
         FieldHolder fh = new FieldHolder();
         fh.setFieldA("a");
         fh.setFieldB("b");
         JunitEventListener listener1 = new JunitEventListener();
-        JunitTakingListener listener2 = new JunitTakingListener();
+        JunitTakingListener listener2 = new JunitTakingListener(space);
         JunitEventListener listener3 = new JunitEventListener();
         //JunitTakingListener listener4 = new JunitTakingListener();
         SemiEventRegistration reg1 = space.notify(fh, listener1, 400);
@@ -298,7 +294,8 @@ public class SemiSpaceTest {
         SemiSpaceStatistics after = space.getStatistics();
         assertEquals(before.getNumberOfListeners() + 3, after.getNumberOfListeners());
 
-        Thread.sleep(100); // Sleep for the validity of the object
+        Await.until("notification of all listeners", () ->
+                listener1.getCount() == 1 && listener2.getCount() == 1 && listener3.getCount() == 1);
 
         assertTrue(reg1.getLease().cancel());
         assertTrue(reg2.getLease().cancel());
@@ -308,40 +305,37 @@ public class SemiSpaceTest {
         assertEquals(before.getNumberOfListeners(), after.getNumberOfListeners(), "Number of listeners should now be on same level");
         assertEquals(before.getTake() + 1, after.getTake());
         assertNull(space.takeIfExists(fh), "Element should have been taken by listener");
-        assertEquals(1, listener1.getCount());
-        assertEquals(1, listener2.getCount());
-        assertEquals(1, listener3.getCount());
     }
 
     @Test
-
-    public void testExtensionOfListener() throws InterruptedException {
+    public void testExtensionOfListener() {
+        MutableClock clock = new MutableClock(Instant.EPOCH);
+        SemiSpace space = ClockAdmin.spaceWith(clock);
         FieldHolder fh = new FieldHolder();
         fh.setFieldA("a");
         fh.setFieldB("b");
-        JunitTakingListener listener = new JunitTakingListener();
+        JunitTakingListener listener = new JunitTakingListener(space);
 
         SemiEventRegistration reg = space.notify(fh, listener, 250);
         space.write(fh, 210);
-        Thread.sleep(90);
+        Await.until("first notification", () -> listener.getCount() == 1);
+        clock.advance(Duration.ofMillis(90));
 
         assertTrue(reg.getLease().renew(250), "Should be allowed to renew lease");
-        Thread.sleep(140);
-        // Write element once more in order to be taken once more
+        clock.advance(Duration.ofMillis(200));
+        // Write element once more in order to be taken once more, now that the original lease has expired
         space.write(fh, 210);
-        Thread.sleep(50);
-        assertEquals(2, listener.getCount(), "Listener should have been triggered twice.");
+        Await.until("second notification", () -> listener.getCount() == 2);
         assertTrue(reg.getLease().cancel());
     }
 
     @Test
-    public void testLeaseCancel() throws InterruptedException {
+    public void testLeaseCancel() {
         FieldHolder fh = new FieldHolder();
         fh.setFieldA("a");
         fh.setFieldB("b");
 
         SemiLease lease = space.write(fh, 99999);
-        Thread.sleep(50);
         assertNotNull(space.readIfExists(fh));
         assertTrue(lease.cancel());
         assertNull(space.readIfExists(fh));
@@ -349,32 +343,34 @@ public class SemiSpaceTest {
     }
 
     @Test
-    public void testLeaseRenew() throws InterruptedException {
+    public void testLeaseRenew() {
+        MutableClock clock = new MutableClock(Instant.EPOCH);
+        SemiSpace space = ClockAdmin.spaceWith(clock);
         FieldHolder fh = new FieldHolder();
         fh.setFieldA("a");
         fh.setFieldB("b");
 
         SemiLease lease = space.write(fh, 200);
-        Thread.sleep(100);
+        clock.advance(Duration.ofMillis(100));
         assertTrue(lease.renew(500));
-        Thread.sleep(120);
+        clock.advance(Duration.ofMillis(120));
         assertNotNull(space.readIfExists(fh), "Element should still exist even if original lease has expired ");
         assertTrue(lease.cancel());
         assertNull(space.readIfExists(fh));
     }
 
-    protected class JunitEventListener implements SemiEventListener {
-        private int count = 0;
+    protected static class JunitEventListener implements SemiEventListener {
+        private final AtomicInteger count = new AtomicInteger();
 
         @Override
         public void notify(SemiEvent theEvent) {
             if (theEvent instanceof SemiAvailabilityEvent) {
-                count++;
+                count.incrementAndGet();
             }
         }
 
         public int getCount() {
-            return count;
+            return count.get();
         }
     }
 
@@ -434,7 +430,7 @@ public class SemiSpaceTest {
             stillInterrupted.set(Thread.currentThread().isInterrupted());
         });
         reader.start();
-        Thread.sleep(100);
+        Await.until("reader to wait", () -> reader.getState() == Thread.State.TIMED_WAITING);
         reader.interrupt();
         reader.join(2000);
 
@@ -478,14 +474,16 @@ public class SemiSpaceTest {
 
     @Test
     public void testLongestPossibleTimeoutKeepsWaiting() throws Exception {
+        int missedBefore = space.numberOfMissedTake();
         ExecutorService executor = Executors.newSingleThreadExecutor();
         try {
             Future<AlternateHolder> taken = executor.submit(
                 () -> space.take(alternateHolder("wanted"), Long.MAX_VALUE));
-            Thread.sleep(100);
+            Await.until("first search", () -> space.numberOfMissedTake() > missedBefore);
+            int missedWhenWaiting = space.numberOfMissedTake();
             // Wakes the reader, which needs to continue to wait
             space.write(alternateHolder("other"), 5000).cancel();
-            Thread.sleep(100);
+            Await.until("search after wakeup", () -> space.numberOfMissedTake() > missedWhenWaiting);
             SemiLease lease = space.write(alternateHolder("wanted"), 5000);
             try {
                 assertNotNull(taken.get(2, TimeUnit.SECONDS));
@@ -617,8 +615,13 @@ public class SemiSpaceTest {
         assertEquals(listenersBefore, space.getStatistics().getNumberOfListeners());
     }
 
-    protected class JunitTakingListener implements SemiEventListener {
-        private int count = 0;
+    protected static class JunitTakingListener implements SemiEventListener {
+        private final AtomicInteger count = new AtomicInteger();
+        private final SemiSpace space;
+
+        public JunitTakingListener(SemiSpace space) {
+            this.space = space;
+        }
 
         @Override
         public void notify(SemiEvent theEvent) {
@@ -626,12 +629,12 @@ public class SemiSpaceTest {
             fh.setFieldA("a");
             fh.setFieldB("b");
             if (space.takeIfExists(fh) != null) {
-                count++;
+                count.incrementAndGet();
             }
         }
 
         public int getCount() {
-            return count;
+            return count.get();
         }
     }
 }

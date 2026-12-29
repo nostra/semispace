@@ -35,7 +35,9 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
 import org.junit.jupiter.api.TestInstance.Lifecycle;
+import org.semispace.Await;
 import org.semispace.SemiEventListener;
+import org.semispace.SemiLease;
 import org.semispace.SemiSpace;
 import org.semispace.actor.example.Ping;
 import org.semispace.actor.example.PingActor;
@@ -79,51 +81,43 @@ public class ActorTest {
     }
 
     @Test
-    public void testSimpleActor() throws InterruptedException {
+    public void testSimpleActor() {
         int listenerNum = space.numberOfNumberOfListeners();
         PingActor pingActor = new PingActor(10, space);
         PongActor pongActor = new PongActor(space);
         assertEquals(listenerNum + 4, space.numberOfNumberOfListeners());
         pingActor.fireItUp();
-        // TODO Terracotta test will fail if not this amount of sleep. Analyze later.
-        Thread.sleep(550);
+        Await.until("actors to unregister", () -> space.numberOfNumberOfListeners() == listenerNum);
 
-        assertEquals(listenerNum, space.numberOfNumberOfListeners());
         assertEquals(10, pongActor.getPongCount());
     }
 
     @Test
-    public void testManyCallsForActor() throws InterruptedException {
+    public void testManyCallsForActor() {
         int listenerNum = space.numberOfNumberOfListeners();
         PingActor pingActor = new PingActor(2000, space);
         PongActor pongActor = new PongActor(space);
         assertEquals(listenerNum + 4, space.numberOfNumberOfListeners());
         pingActor.fireItUp();
-        int count = -1;
-        int updt = 0;
-        do {
-            count = updt;
-            Thread.sleep(150);
-            updt = pingActor.getNumberOfPings();
-        } while (count != updt);
-        Thread.sleep(200);
+        Await.until("actors to unregister", () -> space.numberOfNumberOfListeners() == listenerNum);
 
-        assertEquals(listenerNum, space.numberOfNumberOfListeners());
         assertEquals(2000, pongActor.getPongCount());
     }
 
     @Test
-    public void testListeningForPing() throws InterruptedException {
+    public void testListeningForPing() {
         NotificationTestListener listener = new NotificationTestListener();
-        space.notify(new Ping(), listener, 1000);
+        SemiLease listening = space.notify(new Ping(), listener, 1000).getLease();
         assertFalse(listener.notified);
-        space.write(new Ping(), 100);
-        Thread.sleep(95);
-        assertTrue(listener.notified);
+        SemiLease ping = space.write(new Ping(), 1000);
+        Await.until("notification", () -> listener.notified);
+        // The other tests count listeners, and take any ping they find
+        assertTrue(ping.cancel());
+        assertTrue(listening.cancel());
     }
 
     protected class NotificationTestListener implements SemiEventListener<SemiAvailabilityEvent> {
-        protected boolean notified = false;
+        protected volatile boolean notified = false;
 
         public void notify(SemiAvailabilityEvent ignore) {
             notified = true;

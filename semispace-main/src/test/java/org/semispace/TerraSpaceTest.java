@@ -46,6 +46,9 @@ import org.junit.jupiter.api.TestInstance.Lifecycle;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.time.Duration;
+import java.time.Instant;
+
 /**
  * Tests targeted to test terracotta integration.
  */
@@ -85,14 +88,16 @@ public class TerraSpaceTest {
     }
 
     @Test
-    public void testRead() throws InterruptedException {
+    public void testRead() {
+        MutableClock clock = new MutableClock(Instant.EPOCH);
+        SemiSpace space = ClockAdmin.spaceWith(clock);
         FieldHolder fh = new FieldHolder();
         fh.setFieldA("a");
         fh.setFieldB("b");
 
         space.write(fh, 100);
-        assertNotNull(space.takeIfExists(fh));
-        Thread.sleep(110);
+        assertNotNull(space.readIfExists(fh));
+        clock.advance(Duration.ofMillis(110));
         assertNull(space.takeIfExists(fh));
     }
 
@@ -103,27 +108,20 @@ public class TerraSpaceTest {
     }
 
     @Test
-    public void testAsync() throws InterruptedException {
-        Runnable r = new Runnable() {
-            public void run() {
-                try {
-                    FieldHolder fh = new FieldHolder();
-                    fh.setFieldA("a");
-                    fh.setFieldB("b");
-
-                    Thread.sleep(350);
-                    space.write(fh, 2500);
-                    //System.out.println("Added element.");
-                } catch (InterruptedException e) {
-                    // Intentional
-                }
-            }
-        };
-        new Thread(null, r).start();
+    public void testAsync() {
         FieldHolder read = new FieldHolder();
         read.setFieldA("a");
-        Thread.sleep(100);
         assertNull(space.readIfExists(read));
+
+        int missedBefore = getSpace().numberOfMissedTake();
+        new Thread(() -> {
+            FieldHolder fh = new FieldHolder();
+            fh.setFieldA("a");
+            fh.setFieldB("b");
+            Await.until("take to search in vain", () -> getSpace().numberOfMissedTake() > missedBefore);
+            space.write(fh, 2500);
+        }).start();
+
         assertNotNull(space.take(read, 6000));
     }
 
