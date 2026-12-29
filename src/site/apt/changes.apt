@@ -14,6 +14,8 @@
 *----------------------------------+------------+
 | New module semispace-serializer-jackson | <<Must be added as a dependency.>> JacksonSerializer is moved to the package org.semispace.serializer.jackson |
 *----------------------------------+------------+
+| New modules semispace-storage-memory and semispace-storage-tests | Storage in memory, and tests which every storage must pass. Not used by semispace-main yet |
+*----------------------------------+------------+
 | SemiSpaceSerializer is moved to org.semispace.spi, and has new methods | The type is kept apart from the content, and methods in SemiSpace and Holder use SerializedObject instead of an XML string |
 *----------------------------------+------------+
 | Structures supporting Terracotta distribution are removed | It is possible to instantiate several spaces, which is useful for tests |

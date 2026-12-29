@@ -11,8 +11,8 @@ changes in `semispace-main` or in application code, other than dependency and co
 | `semispace-spi` | Serializer and storage contracts, `org.semispace.exception` | nothing |
 | `semispace-main` | `SemiSpace`, leases, listeners, actors, admin | `semispace-spi` |
 | `semispace-serializer-jackson` | `JacksonSerializer`, `TypeAllowlist` | `semispace-spi`, Jackson |
-| `semispace-storage-memory` | Today's `HolderContainer` and `HolderElement` | `semispace-spi` |
-| `semispace-storage-tests` | Contract tests that every storage must pass | `semispace-spi`, JUnit |
+| `semispace-storage-memory` | `MemoryStorage`, which replaces `HolderContainer` and `HolderElement` | `semispace-spi` |
+| `semispace-storage-tests` | Contract tests that every storage must pass | `semispace-spi`, JUnit, TableTest |
 | `semispace-storage-postgresql` (future) | JSONB storage with push | `semispace-spi`, JDBC driver |
 
 A separate SPI module is needed because the tests in `semispace-main` need a real serializer and storage. If those
@@ -53,7 +53,7 @@ public interface SemiSpaceSerializer {
 }
 
 public interface SpaceStorage extends AutoCloseable {
-    void start(Consumer<StorageEvent> events);
+    void subscribe(Consumer<StorageEvent> events);       // once by each space
     StoredEntry insert(String group, Map<String, String> searchMap, SerializedObject content, Duration lease);
     Optional<StoredEntry> find(String group, Map<String, String> template);
     Optional<StoredEntry> take(String group, Map<String, String> template);   // atomic
@@ -185,18 +185,19 @@ would make the elements of other tests expire.
 
 **Today:** `SemiSpace` uses `HolderContainer` directly.
 
-1. Write the contract tests in `semispace-storage-tests`: matching, expiry, renewal, cancel, unique ids, and that
-   exactly one of many concurrent `take` calls gets an element. The time cannot be moved in a database, so let each
-   storage supply how to let time pass: the memory storage advances a `MutableClock`, while PostgreSQL has to wait.
-2. Implement `SpaceStorage` in memory on top of the existing classes, and let `SemiSpace` use only the interface.
-   Three things need to change on the way:
+1. **Done.** The contract tests are in `SpaceStorageContract` in `semispace-storage-tests`: matching, expiry, renewal,
+   cancel, unique ids, events, and that exactly one of many concurrent `take` calls gets an element. Each storage
+   supplies how to let time pass, as the time cannot be moved in a database. The module has no `module-info`, as
+   TableTest is not a named module.
+2. **Done.** `MemoryStorage` in `semispace-storage-memory`, package `org.semispace.storage.memory`. It is written anew
+   instead of on top of `HolderContainer`, which `SemiSpace` still uses. It has a constructor which accepts a clock, and
+   one without arguments which uses the system clock.
+3. Let `SemiSpace` use only the interface, and remove `Holder*`. Three things change on the way:
    - **Matching** moves from `SemiSpace.findLeaseForTemplate` to the storage, so a database can use an index. The rule
      is unchanged: all entries in the template map must be in the search map. Building that map stays in main.
    - **Take** is currently a find followed by a remove, with a retry. It becomes one atomic operation.
-   - **Renew** currently changes the `Holder` object directly with `setLiveUntil`, which a database would never see.
-     It becomes `renew(id, lease)`.
-3. Move the implementation to `semispace-storage-memory`, package `org.semispace.storage.memory`. It has a constructor
-   which accepts a `Clock`, and one without arguments which uses the system clock.
+   - **Expired elements** are currently removed when a search comes across them. The storage only skips them, and they
+     are removed by the harvest every 15 seconds. The event about it, and `numberOfSpaceElements`, will then be later.
 4. Inject it with a builder, and use `ServiceLoader` as in A:
    `SemiSpace.builder().serializer(..).storage(..).build()`.
 5. Decide what to do with public methods that expose storage details: `writeToElements`, `readHolderById`,
@@ -232,7 +233,7 @@ Steps. Step 4 was done first, as `read` and `take` would otherwise not be woken 
    elements written elsewhere, and get each event once, and not once for each space.
 
 **Done:** What listeners can expect is documented in `SemiEventListener`, and what a storage must do in
-`SpaceStorage.start`. There is no order, an event never arrives twice but may be lost, and the element may be gone when
+`SpaceStorage.subscribe`. There is no order, an event never arrives twice but may be lost, and the element may be gone when
 the event arrives.
 
 **Done when:** waiting works without `waitHolder`, still with only a handful of lookups, and `DistributedSpaceTest`

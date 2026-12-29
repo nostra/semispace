@@ -1,0 +1,6 @@
+        -----
+        semispace-storage-tests
+        -----
+
+ Tests which every storage for SemiSpace must pass. If you make a storage, extend SpaceStorageContract in
+ a test of your own.

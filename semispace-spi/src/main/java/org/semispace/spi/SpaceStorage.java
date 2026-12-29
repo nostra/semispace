@@ -23,7 +23,8 @@ import module java.base;
 /// Keeps the entries of a space. Implementations must be thread safe, and may be shared by several spaces.
 ///
 /// The storage decides what the time is. An entry is expired when its lease has ended, and must then not be returned or
-/// renewed, whether it has been removed or not. A lease which is too long to be represented lasts as long as possible.
+/// renewed, whether it has been removed or not. A lease which is too long to be represented lasts as long as possible. The
+/// end of a lease can always be converted with [Instant#toEpochMilli()].
 ///
 /// A template matches an entry in the same group when all properties of the template are in the search map of the entry,
 /// with equal values. Any of the matching entries may be returned.
@@ -31,14 +32,14 @@ import module java.base;
 /// No method waits for an entry to appear. That is done by the space, by means of the events.
 public interface SpaceStorage extends AutoCloseable {
 
-    /// Must be called once, before any other method.
+    /// Each space which uses the storage calls this once, before any other method.
     ///
     /// An event must never be sent twice to the same space, but may be lost, such as when a connection is broken. The
     /// order does not matter.
     ///
     /// @param events Receives what happens to all entries, also when caused by another space with the same storage. It
-    ///               may be called from any thread.
-    void start(Consumer<StorageEvent> events);
+    ///               may be called from any thread, and must be quick and not throw exceptions.
+    void subscribe(Consumer<StorageEvent> events);
 
     /// The event [StorageEvent.Kind#AVAILABLE] must not be sent before the entry can be found.
     ///

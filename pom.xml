@@ -521,6 +521,8 @@
     <modules>
         <module>semispace-spi</module>
         <module>semispace-serializer-jackson</module>
+        <module>semispace-storage-tests</module>
+        <module>semispace-storage-memory</module>
         <module>semispace-main</module>
     </modules>
 
