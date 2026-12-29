@@ -74,10 +74,10 @@ public interface SemiSpaceInterface {
     <T> T takeIfExists(T template);
 
     /**
-     * Register a listener for a particular template search.
+     * Register a listener for a particular template search. See {@link SemiEventListener} for what it can expect.
      *
      * @param template   Template to be matched.
-     * @param listener   Listener to be notified when object with a matching template is found
+     * @param listener   Listener to be notified of what happens to elements which match the template
      * @param durationMs How long this particular listener is valid, in milliseconds.
      * @return An event registration
      */

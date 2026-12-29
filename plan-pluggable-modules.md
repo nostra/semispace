@@ -226,13 +226,14 @@ Steps. Step 4 was done first, as `read` and `take` would otherwise not be woken 
 1. **Done.** Blocking `read` and `take` wait for events, in the same way for all storages. A `Waiter` is registered
    *before* the first search, to avoid missing an element written in between.
 2. **Done.** Search every 2 seconds without being woken (`FALLBACK_SEARCH_MS`), for events lost with a connection.
-3. Remove `waitHolder`, and what only it uses in `HolderContainer` and `HolderElement`. It is no longer called.
+3. **Done.** `waitHolder` is removed, with what only it used in `HolderContainer` and `HolderElement`.
 4. **Done.** Events originate from the storage (`StorageEvent`) and not from `SemiSpace` after a write. Until B is done,
    `HolderContainer` does this, by means of `subscribe`. `DistributedSpaceTest` tests that listeners are notified of
    elements written elsewhere, and get each event once, and not once for each space.
 
-**Define and document** what listeners can expect, as this must hold for both storages: order, whether an event can
-arrive twice, and that the element may be gone when the event arrives.
+**Done:** What listeners can expect is documented in `SemiEventListener`, and what a storage must do in
+`SpaceStorage.start`. There is no order, an event never arrives twice but may be lost, and the element may be gone when
+the event arrives.
 
 **Done when:** waiting works without `waitHolder`, still with only a handful of lookups, and `DistributedSpaceTest`
 passes, including notification of elements written in another space.

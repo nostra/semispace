@@ -32,7 +32,6 @@ import org.semispace.spi.SerializedObject;
 import org.semispace.spi.StorageEvent;
 
 import java.time.Instant;
-import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
@@ -136,16 +135,7 @@ public class HolderContainer {
      * Intended to be used occasionally in order to remove empty heads.
      */
     private void removeEmptyHeads() {
-        List<String> toPurge = new ArrayList<String>();
-        for (Map.Entry<String, HolderElement> entry : heads.entrySet()) {
-            HolderElement head = entry.getValue();
-            if (!head.isWaiting() && head.size() < 1) {
-                toPurge.add(entry.getKey());
-            }
-        }
-        for (String name : toPurge) {
-            heads.remove(name);
-        }
+        heads.values().removeIf(head -> head.size() < 1);
     }
 
     public Holder findById(long id, String className) {
@@ -248,33 +238,6 @@ public class HolderContainer {
 
     public long incrementReturnNextId() {
         return idseq.incrementAndGet();
-    }
-
-    /**
-     * @return Id of the element most recently added for the class. Dirty read is intentional
-     */
-    long lastAddedId(String className) {
-        HolderElement e = heads.get(className);
-        return e == null ? HolderElement.NOTHING_ADDED : e.getLastAddedId();
-    }
-
-    /**
-     * Wait for an element to be added. Returns immediately if one was added after seenId was obtained.
-     */
-    void waitHolder(String className, long seenId, long timeoutMs) {
-        HolderElement e = null;
-        rwl.writeLock().lock();
-        try {
-            e = heads.get(className);
-            if (e == null) {
-                e = new HolderElement();
-                heads.put(className, e);
-            }
-            e.registerWaiter();
-        } finally {
-            rwl.writeLock().unlock();
-        }
-        e.waitHolder(seenId, timeoutMs);
     }
 
     @Override

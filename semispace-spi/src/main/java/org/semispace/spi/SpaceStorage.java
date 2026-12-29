@@ -33,6 +33,9 @@ public interface SpaceStorage extends AutoCloseable {
 
     /// Must be called once, before any other method.
     ///
+    /// An event must never be sent twice to the same space, but may be lost, such as when a connection is broken. The
+    /// order does not matter.
+    ///
     /// @param events Receives what happens to all entries, also when caused by another space with the same storage. It
     ///               may be called from any thread.
     void start(Consumer<StorageEvent> events);
