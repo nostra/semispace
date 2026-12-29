@@ -34,7 +34,8 @@ SemiSpace offers
  
  * is <<non-intrusive>>: You do not need to change existing code
 
- * has very <<few dependencies>>: Basically just {{{semispace-main/dependencies.html}Jackson and logging}}
+ * has very <<few dependencies>>: Basically just {{{./semispace-main/dependencies.html}logging}}, and
+   {{{./semispace-serializer-jackson/dependencies.html}Jackson}} if you use semispace-serializer-jackson
 
  * supports <<generics>> for ease of usage
 
@@ -48,6 +49,27 @@ SemiSpace offers
 
 
  []
+
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+Differences from JavaSpaces
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+  If you know JavaSpaces, you should be aware of the following:
+
+  * There are <<no transactions>>.
+
+  * A template only finds elements of <<exactly the same class>>, and not of subclasses.
+
+  * Values are <<compared as text>>, so the text "1" matches the number 1. A value without a useful toString,
+    such as an array, never matches.
+
+  * Use <<Integer rather than int>>, and correspondingly for other primitive types. A field which is null in the template
+    matches anything, whereas an int which is not set only matches 0.
+
+  * Listeners are not only notified of new elements, but also when elements are <<taken, renewed or expire>>.
+
+  []
 
 
 ~~~~~~~~~~~~
