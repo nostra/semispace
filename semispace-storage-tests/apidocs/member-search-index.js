@@ -1,0 +1,1 @@
+memberSearchIndex = [{"p":"org.semispace.storage.tests","c":"SpaceStorageContract","l":"createStorage()"},{"p":"org.semispace.storage.tests","c":"SpaceStorageContract","l":"letTimePass(Duration)","u":"letTimePass(java.time.Duration)"},{"p":"org.semispace.storage.tests","c":"SpaceStorageContract","l":"SpaceStorageContract()","u":"%3Cinit%3E()","k":"3"}];updateSearchResults();

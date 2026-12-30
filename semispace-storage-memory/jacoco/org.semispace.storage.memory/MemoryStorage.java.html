@@ -1,0 +1,174 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>MemoryStorage.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">semispace-storage-memory</a> &gt; <a href="index.source.html" class="el_package">org.semispace.storage.memory</a> &gt; <span class="el_source">MemoryStorage.java</span></div><h1>MemoryStorage.java</h1><pre class="source lang-java linenums">/*
+ * Copyright © 2026 Erlend Nossum
+ *
+ * This file is part of the semispace project.
+ *
+ * Licensed under the Apache License, Version 2.0 (the &quot;License&quot;);
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ * http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an &quot;AS IS&quot; BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+package org.semispace.storage.memory;
+
+import module java.base;
+
+import org.semispace.spi.SerializedObject;
+import org.semispace.spi.SpaceStorage;
+import org.semispace.spi.StorageEvent;
+import org.semispace.spi.StorageEvent.Kind;
+import org.semispace.spi.StoredEntry;
+
+import static java.util.Objects.requireNonNull;
+import static org.semispace.spi.StorageEvent.Kind.AVAILABLE;
+import static org.semispace.spi.StorageEvent.Kind.EXPIRED;
+import static org.semispace.spi.StorageEvent.Kind.RENEWED;
+import static org.semispace.spi.StorageEvent.Kind.TAKEN;
+
+/// Keeps the entries in memory. They are lost when the application stops. Spaces which are given the same instance share
+/// the entries.
+public final class MemoryStorage implements SpaceStorage {
+
+<span class="fc" id="L39">    private static final Instant END_OF_TIME = Instant.ofEpochMilli(Long.MAX_VALUE);</span>
+
+    private final InstantSource clock;
+
+<span class="fc" id="L43">    private final AtomicLong lastId = new AtomicLong();</span>
+
+    /// Entries by id, for each group. An empty group is kept, as there normally is one for each class.
+    ///
+    /// They are sorted, so that a search starts with the oldest entry. In a hash map it would have to pass the empty
+    /// places of all entries which have been taken.
+<span class="fc" id="L49">    private final Map&lt;String, Map&lt;Long, StoredEntry&gt;&gt; groups = new ConcurrentHashMap&lt;&gt;();</span>
+
+<span class="fc" id="L51">    private final List&lt;Consumer&lt;StorageEvent&gt;&gt; subscribers = new CopyOnWriteArrayList&lt;&gt;();</span>
+
+    /// Uses the system clock.
+    public MemoryStorage() {
+<span class="nc" id="L55">        this(Clock.systemUTC());</span>
+<span class="nc" id="L56">    }</span>
+
+    /// @param clock Decides when leases end. Any [Clock] will do.
+<span class="fc" id="L59">    public MemoryStorage(InstantSource clock) {</span>
+<span class="fc" id="L60">        this.clock = requireNonNull(clock, &quot;clock&quot;);</span>
+<span class="fc" id="L61">    }</span>
+
+    @Override
+    public void subscribe(Consumer&lt;StorageEvent&gt; events) {
+<span class="fc" id="L65">        subscribers.add(requireNonNull(events, &quot;events&quot;));</span>
+<span class="fc" id="L66">    }</span>
+
+    @Override
+    public StoredEntry insert(String group, Map&lt;String, String&gt; searchMap, SerializedObject content, Duration lease) {
+<span class="fc" id="L70">        var entry = new StoredEntry(lastId.incrementAndGet(), group, searchMap, content, endOf(lease));</span>
+<span class="fc" id="L71">        groups.computeIfAbsent(group, _ -&gt; new ConcurrentSkipListMap&lt;&gt;()).put(entry.id(), entry);</span>
+<span class="fc" id="L72">        publish(AVAILABLE, entry);</span>
+<span class="fc" id="L73">        return entry;</span>
+    }
+
+    @Override
+    public Optional&lt;StoredEntry&gt; find(String group, Map&lt;String, String&gt; template) {
+<span class="fc" id="L78">        return matching(group, template).findFirst();</span>
+    }
+
+    /// An entry may be taken by others after it was found. The search then goes on with the next one.
+    @Override
+    public Optional&lt;StoredEntry&gt; take(String group, Map&lt;String, String&gt; template) {
+<span class="fc" id="L84">        return matching(group, template)</span>
+<span class="fc" id="L85">            .flatMap(entry -&gt; remove(entry.id(), TAKEN).stream())</span>
+<span class="fc" id="L86">            .findFirst();</span>
+    }
+
+    @Override
+    public Optional&lt;StoredEntry&gt; findById(long id) {
+<span class="fc" id="L91">        return groups.values().stream()</span>
+<span class="fc" id="L92">            .flatMap(entries -&gt; Stream.ofNullable(entries.get(id)))</span>
+<span class="fc" id="L93">            .filter(this::isAlive)</span>
+<span class="fc" id="L94">            .findFirst();</span>
+    }
+
+    @Override
+    public boolean cancel(long id) {
+<span class="fc" id="L99">        return remove(id, EXPIRED).isPresent();</span>
+    }
+
+    @Override
+    public boolean renew(long id, Duration lease) {
+<span class="fc" id="L104">        var renewed = groups.values().stream()</span>
+<span class="fc" id="L105">            .flatMap(entries -&gt; Stream.ofNullable(entries.computeIfPresent(id, (_, entry) -&gt; renewIfAlive(entry, lease))))</span>
+<span class="fc" id="L106">            .filter(this::isAlive)</span>
+<span class="fc" id="L107">            .findFirst();</span>
+<span class="fc" id="L108">        renewed.ifPresent(entry -&gt; publish(RENEWED, entry));</span>
+<span class="fc" id="L109">        return renewed.isPresent();</span>
+    }
+
+    /// Only removes an entry which is unchanged, as it may be renewed at the same time.
+    @Override
+    public int removeExpired() {
+<span class="fc" id="L115">        var removed = groups.values().stream()</span>
+<span class="fc" id="L116">            .flatMap(entries -&gt; entries.values().stream()</span>
+<span class="fc bfc" id="L117" title="All 2 branches covered.">                .filter(entry -&gt; !isAlive(entry))</span>
+<span class="fc" id="L118">                .filter(entry -&gt; entries.remove(entry.id(), entry)))</span>
+<span class="fc" id="L119">            .toList();</span>
+<span class="fc" id="L120">        removed.forEach(entry -&gt; publish(EXPIRED, entry));</span>
+<span class="fc" id="L121">        return removed.size();</span>
+    }
+
+    @Override
+    public long size() {
+<span class="fc" id="L126">        return groups.values().stream().mapToLong(Map::size).sum();</span>
+    }
+
+    @Override
+    public void close() {
+<span class="fc" id="L131">        subscribers.clear();</span>
+<span class="fc" id="L132">        groups.clear();</span>
+<span class="fc" id="L133">    }</span>
+
+    @Override
+    public String toString() {
+<span class="nc" id="L137">        return getClass().getSimpleName() + &quot;[&quot; + size() + &quot; entries in &quot; + groups.size() + &quot; groups]&quot;;</span>
+    }
+
+    private Stream&lt;StoredEntry&gt; matching(String group, Map&lt;String, String&gt; template) {
+<span class="fc" id="L141">        return groups.getOrDefault(group, Map.of()).values().stream()</span>
+<span class="fc" id="L142">            .filter(entry -&gt; entry.searchMap().entrySet().containsAll(template.entrySet()))</span>
+<span class="fc" id="L143">            .filter(this::isAlive);</span>
+    }
+
+    private Optional&lt;StoredEntry&gt; remove(long id, Kind reason) {
+<span class="fc" id="L147">        var removed = groups.values().stream()</span>
+<span class="fc" id="L148">            .flatMap(entries -&gt; Stream.ofNullable(entries.remove(id)))</span>
+<span class="fc" id="L149">            .findFirst();</span>
+<span class="fc" id="L150">        removed.ifPresent(entry -&gt; publish(reason, entry));</span>
+<span class="fc" id="L151">        return removed;</span>
+    }
+
+    private StoredEntry renewIfAlive(StoredEntry entry, Duration lease) {
+<span class="fc bfc" id="L155" title="All 2 branches covered.">        return isAlive(entry)</span>
+<span class="fc" id="L156">            ? new StoredEntry(entry.id(), entry.group(), entry.searchMap(), entry.content(), endOf(lease))</span>
+<span class="fc" id="L157">            : entry;</span>
+    }
+
+    private boolean isAlive(StoredEntry entry) {
+<span class="fc bfc" id="L161" title="All 2 branches covered.">        return !entry.liveUntil().isBefore(clock.instant());</span>
+    }
+
+    private Instant endOf(Duration lease) {
+<span class="fc" id="L165">        var now = clock.instant();</span>
+<span class="fc bfc" id="L166" title="All 2 branches covered.">        return lease.compareTo(Duration.between(now, END_OF_TIME)) &lt; 0 ? now.plus(lease) : END_OF_TIME;</span>
+    }
+
+    private void publish(Kind kind, StoredEntry entry) {
+<span class="fc" id="L170">        var event = StorageEvent.of(kind, entry);</span>
+<span class="fc" id="L171">        subscribers.forEach(subscriber -&gt; subscriber.accept(event));</span>
+<span class="fc" id="L172">    }</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.16.202610240946</span></div></body></html>

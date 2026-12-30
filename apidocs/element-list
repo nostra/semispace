@@ -3,4 +3,13 @@ org.semispace
 org.semispace.actor
 org.semispace.admin
 org.semispace.event
+module:org.semispace.serializer.jackson
+org.semispace
+org.semispace.serializer.jackson
+module:org.semispace.spi
+org.semispace
 org.semispace.exception
+org.semispace.spi
+module:org.semispace.storage.memory
+org.semispace
+org.semispace.storage.memory
