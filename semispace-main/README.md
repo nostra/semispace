@@ -1,9 +1,19 @@
 # Testing in intellij
 
-Add this to VM options:
+Most tests can be run directly. Some need access to packages that IntelliJ does not open by itself, and fail with
+`IllegalAccessException` or `InaccessibleObjectException`. Add this to VM options in the run configuration:
 ```
--ea --add-reads org.semispace=ALL-UNNAMED,org.junit.jupiter.api,com.fasterxml.jackson.annotation
+-ea
+--add-opens org.semispace/org.semispace.actor=ALL-UNNAMED
+--add-opens org.semispace/org.semispace.actor.example=ALL-UNNAMED
+--add-opens org.semispace/org.semispace.admin=org.junit.platform.commons
+--add-opens org.semispace/org.semispace.notification=org.junit.platform.commons
+--add-opens org.semispace/org.semispace.take=org.junit.platform.commons
 ```
+To get this in all new run configurations, add it to the JUnit template: *Run | Edit Configurations... |
+Edit configuration templates... | JUnit*.
+
+Warnings about `Unknown module` can be ignored. They come from the options for Maven in `pom.xml`, which IntelliJ also uses.
 
 # Mutation tests
 

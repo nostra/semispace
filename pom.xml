@@ -84,7 +84,7 @@
         <maven-gpg-plugin.version>3.2.8</maven-gpg-plugin.version>
         <!--suppress XmlUnresolvedReference -->
         <maven-gpg-plugin.keyname>${env.GPG_KEYNAME}</maven-gpg-plugin.keyname>
-        <versions-maven-plugin.version>2.22.0</versions-maven-plugin.version>
+        <versions-maven-plugin.version>2.26.0</versions-maven-plugin.version>
     </properties>
 
     <!--
