@@ -410,6 +410,8 @@
                     <version>true</version>
                     <author>true</author>
                     <keywords>true</keywords>
+                    <!-- Has no module descriptor, and the aggregate cannot mix named and unnamed modules -->
+                    <skippedModules>semispace-storage-tests</skippedModules>
                 </configuration>
                 <reportSets>
                     <!-- test-aggregate is left out: with module-info.java it runs javadoc with
@@ -417,7 +419,6 @@
                     <reportSet>
                         <reports>
                             <report>javadoc</report>
-                            <report>test-javadoc</report>
                             <report>aggregate</report>
                         </reports>
                     </reportSet>
