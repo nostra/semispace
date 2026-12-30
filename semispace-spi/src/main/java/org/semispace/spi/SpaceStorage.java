@@ -45,9 +45,9 @@ public interface SpaceStorage extends AutoCloseable {
     ///
     /// @param group     Entries are only found by searches in the same group
     /// @param searchMap Properties which a template is compared with
-    /// @param content   The object itself
+    /// @param content   The object itself. The storage may return it in a canonical format with the same meaning.
     /// @param lease     Duration from now
-    /// @return The entry, with the id it was given
+    /// @return The entry as it was stored, with the id it was given
     StoredEntry insert(String group, Map<String, String> searchMap, SerializedObject content, Duration lease);
 
     Optional<StoredEntry> find(String group, Map<String, String> template);

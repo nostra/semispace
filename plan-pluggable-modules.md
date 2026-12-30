@@ -13,7 +13,7 @@ changes in `semispace-main` or in application code, other than dependency and co
 | `semispace-serializer-jackson` | `JacksonSerializer`, `TypeAllowlist` | `semispace-spi`, Jackson |
 | `semispace-storage-memory` | `MemoryStorage`, which replaces `HolderContainer` and `HolderElement` | `semispace-spi` |
 | `semispace-storage-tests` | Contract tests that every storage must pass | `semispace-spi`, JUnit, TableTest |
-| `semispace-storage-postgresql` (future) | JSONB storage with push | `semispace-spi`, JDBC driver |
+| `semispace-storage-postgresql` | JSONB storage with push | `semispace-spi`, JDBC driver, Jackson |
 
 A separate SPI module is needed because the tests in `semispace-main` need a real serializer and storage. If those
 modules depended on `semispace-main`, Maven would refuse the cycle, also in test scope.
@@ -258,7 +258,7 @@ and calculated clock skew, using messages in the space itself.
 
 ## E. Release
 
-When all the sections above are done.
+**Status:** done. 2.1.0 is released.
 
 1. Release as 2.1.0. Imports and dependencies change, so the release notes must state this clearly.
 2. Update the README, `changes.apt`, the site, and the `module-info` and surefire `--add-opens` settings.
@@ -267,23 +267,51 @@ When all the sections above are done.
 
 ---
 
-## F. PostgreSQL (future)
+## F. PostgreSQL
 
-A new module only. If `semispace-main` has to change, the contract was wrong.
+A new module only, in version 2.1.1-SNAPSHOT for now. If `semispace-main` has to change, the contract was wrong.
 
-1. **Table:** id, group, type, `content jsonb`, `search jsonb`, `live_until timestamptz`. The search map gets its own
-   column with a GIN index. `search @> template` is then the same rule as in memory.
-2. **Take:** `DELETE .. WHERE id = (SELECT .. FOR UPDATE SKIP LOCKED LIMIT 1) RETURNING ..`, so several servers never
-   take the same element.
-3. **Push:** `LISTEN` / `NOTIFY`, with these limits:
-   - The payload must be less than 8000 bytes. Send an id, not the element.
-   - Nothing is delivered to a disconnected client. Keep events in a table, and catch up when reconnected. Ids may be
-     committed out of order, so "all ids after the last seen" is not enough.
-   - Events for taken and expired elements need the search map after the row is deleted. The event table provides it.
-   - It needs a dedicated connection, not one from a pool in transaction mode.
-4. **Startup check:** refuse serializers which do not have media type `application/json`.
-5. **Known limitation:** JSONB does not accept the character `\u0000` in strings.
-6. Run `semispace-storage-tests` against a real database with Testcontainers, including two spaces on one database.
+Decided:
+- The application supplies a `DataSource`, and gives the storage to `retrieveSpace(serializer, storage)`. `ServiceLoader`
+  is not used, as it cannot supply the address of a database.
+- The table is in `META-INF/semispace/postgresql.sql`, for use with a migration tool. The storage does not create it. The
+  script can be run several times.
+- Events are sent with `LISTEN` / `NOTIFY`. Logical replication would not lose events when a server is disconnected, but
+  needs `wal_level=logical`, extra rights, and a slot for each server, which fills the disk if the server is gone.
+- There is no table of events, and no catching up after a broken connection. The contract allows events to be lost.
+
+### F1. Storage and events
+
+**Status:** done. `PostgresqlStorageTest` runs the contract tests with Testcontainers, and needs Docker.
+
+1. Each operation is one statement, which changes the table and calls `pg_notify`. The event is sent when it is committed.
+2. All events are received through the database, also by the storage which sent them. Each space thus gets them once.
+3. `take` uses `FOR UPDATE SKIP LOCKED`, so that several servers never take the same element.
+4. The channel is named after the id of the table, so that spaces in different schemas are kept apart.
+5. JSONB changes the formatting of the content. Jackson therefore writes it in a canonical format when it is read: sorted
+   properties, no whitespace, and no exponents in numbers.
+6. Statements are not prepared on the server, and the GIN index has `fastupdate = off`. Searches were otherwise 20 times
+   slower or more with 20 000 elements.
+
+### F2. Robust events
+
+1. Reconnect when the connection which receives events is broken. Until then, listeners are not notified any more, and
+   `read` and `take` only find elements from the search every 2 seconds.
+2. Events with a large search map. A message must be less than 8000 bytes, and the event is now left out if it is not. An
+   id is enough for new elements, but the row is gone when an element is taken or expired.
+
+### F3. The whole space
+
+1. Refuse serializers which do not have media type `application/json`, at startup.
+2. Run the tests in `DistributedSpaceTest` with PostgreSQL, with one storage object for each space.
+3. Measure the speed with the whole space. `SemiSpace` puts `class` in the search map, although it is also the group.
+
+### F4. Documentation
+
+1. README, `changes.apt` and the site.
+2. **Known limitations:** JSONB does not accept the character `\u0000` in strings. Transactions which use `NOTIFY` are
+   committed one at a time. The first searches after a large number of writes to an empty table are slow, until autovacuum
+   has analyzed the table.
 
 ---
 
