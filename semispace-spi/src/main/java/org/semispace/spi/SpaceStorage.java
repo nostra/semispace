@@ -32,6 +32,13 @@ import module java.base;
 /// No method waits for an entry to appear. That is done by the space, by means of the events.
 public interface SpaceStorage extends AutoCloseable {
 
+    /// A space refuses to start with a serializer which has a format the storage does not support.
+    ///
+    /// @param mediaType See [SemiSpaceSerializer#mediaType()]
+    default boolean supports(String mediaType) {
+        return true;
+    }
+
     /// Each space which uses the storage calls this once, before any other method.
     ///
     /// An event must never be sent twice to the same space, but may be lost, such as when a connection is broken. The

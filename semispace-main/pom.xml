@@ -79,6 +79,25 @@
         </dependency>
 
         <dependency>
+            <groupId>org.semispace</groupId>
+            <artifactId>semispace-storage-postgresql</artifactId>
+            <version>${project.version}</version>
+            <scope>test</scope>
+        </dependency>
+
+        <dependency>
+            <groupId>org.testcontainers</groupId>
+            <artifactId>testcontainers-postgresql</artifactId>
+            <scope>test</scope>
+        </dependency>
+
+        <dependency>
+            <groupId>com.zaxxer</groupId>
+            <artifactId>HikariCP</artifactId>
+            <scope>test</scope>
+        </dependency>
+
+        <dependency>
             <groupId>tools.jackson.dataformat</groupId>
             <artifactId>jackson-dataformat-xml</artifactId>
             <scope>test</scope>
@@ -118,6 +137,20 @@
                     <source>${java.compiler.version}</source>
                     <target>${java.compiler.version}</target>
                 </configuration>
+                <executions>
+                    <execution>
+                        <!-- Tests use a database, which the module itself knows nothing about -->
+                        <id>default-testCompile</id>
+                        <configuration>
+                            <compilerArgs>
+                                <arg>--add-modules</arg>
+                                <arg>java.sql</arg>
+                                <arg>--add-reads</arg>
+                                <arg>org.semispace=java.sql</arg>
+                            </compilerArgs>
+                        </configuration>
+                    </execution>
+                </executions>
             </plugin>
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
@@ -131,6 +164,8 @@
                         --add-opens org.semispace/org.semispace.take=tools.jackson.databind
                         --add-opens org.semispace/org.semispace=org.junit.platform.commons
                         --add-opens org.semispace/org.semispace=tools.jackson.databind
+                        --add-modules java.sql
+                        --add-reads org.semispace=java.sql
                         --add-reads org.semispace=org.junit.jupiter.api
                         --add-reads org.semispace=org.semispace.storage.memory,org.semispace.serializer.jackson,tools.jackson.core,tools.jackson.databind
                     </argLine>

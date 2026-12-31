@@ -304,9 +304,16 @@ Decided:
 
 ### F3. The whole space
 
-1. Refuse serializers which do not have media type `application/json`, at startup.
-2. Run the tests in `DistributedSpaceTest` with PostgreSQL, with one storage object for each space.
-3. Measure the speed with the whole space. `SemiSpace` puts `class` in the search map, although it is also the group.
+**Status:** done.
+
+1. `SpaceStorage.supports(mediaType)` lets a storage refuse a serializer when the space is created. This was missing in the
+   contract, and is the only change needed in `semispace-main`. PostgreSQL only supports `application/json`.
+2. `DistributedSpaceContract` has the tests of two spaces which share elements. `PostgresqlSpaceTest` runs them with one
+   storage object for each space, so that they only have the database in common.
+3. Measured with 20 000 elements, 8 threads, and the database in Docker on an M1 without waiting for the disk: about 4600
+   writes, 7900 reads and 4000 takes per second. A `take` waiting in another space gets a new element after 3 ms.
+4. `SemiSpace` puts `class` in the search map, although it is also the group. This makes searches about 10 % slower, and is
+   left as it is.
 
 ### F4. Documentation
 

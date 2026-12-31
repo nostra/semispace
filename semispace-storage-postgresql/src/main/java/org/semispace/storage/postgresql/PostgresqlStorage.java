@@ -164,6 +164,11 @@ public final class PostgresqlStorage implements SpaceStorage {
     }
 
     @Override
+    public boolean supports(String mediaType) {
+        return mediaType.equals("application/json");
+    }
+
+    @Override
     public void subscribe(Consumer<StorageEvent> subscriber) {
         events.subscribe(subscriber);
     }

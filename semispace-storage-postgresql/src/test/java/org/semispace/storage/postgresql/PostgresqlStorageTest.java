@@ -28,6 +28,7 @@ import static org.junit.jupiter.api.Assertions.fail;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.postgresql.PGConnection;
 import org.postgresql.ds.PGSimpleDataSource;
 import org.semispace.exception.SemiSpaceInternalException;
 import org.semispace.spi.SerializedObject;
@@ -41,6 +42,7 @@ import org.tabletest.junit.TableTest;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 
 import javax.sql.DataSource;
+import java.sql.Connection;
 import java.sql.SQLException;
 
 /// Needs Docker.
@@ -66,6 +68,32 @@ class PostgresqlStorageTest extends SpaceStorageContract {
     static void stopDatabase() {
         dataSource.close();
         POSTGRESQL.stop();
+    }
+
+    private static void awaitQuietly(CountDownLatch latch) {
+        try {
+            latch.await(10, TimeUnit.SECONDS);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException(e);
+        }
+    }
+
+    private static int notificationsIn(HikariDataSource pool) throws SQLException {
+        var connections = new ArrayList<Connection>();
+        int notifications = 0;
+        try {
+            while (pool.getHikariPoolMXBean().getIdleConnections() > 0) {
+                var connection = pool.getConnection();
+                connections.add(connection);
+                notifications += connection.unwrap(PGConnection.class).getNotifications().length;
+            }
+        } finally {
+            for (var connection : connections) {
+                connection.close();
+            }
+        }
+        return notifications;
     }
 
     /// Writes until an event arrives, as it is not known when the storage is connected again.
@@ -296,6 +324,32 @@ class PostgresqlStorageTest extends SpaceStorageContract {
             var inserted = storage.insert("orders", Map.of(), CONTENT, LEASE);
 
             assertEquals(StorageEvent.of(AVAILABLE, inserted), next(events));
+        }
+    }
+
+    /// The next one to use the connection could be another storage, which must not get old events.
+    @Test
+    void eventsWhichArriveWhileClosingAreNotLeftInTheConnection() throws Exception {
+        try (var pool = connectionPool("public")) {
+            var storage = new PostgresqlStorage(pool);
+            var delivering = new CountDownLatch(1);
+            var release = new CountDownLatch(1);
+            storage.subscribe(_ -> {
+                delivering.countDown();
+                awaitQuietly(release);
+            });
+
+            storage.insert("orders", Map.of(), CONTENT, LEASE);
+            awaitQuietly(delivering);
+            storage.insert("orders", Map.of(), CONTENT, LEASE);
+            var closing = Thread.ofPlatform().start(storage::close);
+            while (closing.getState() != Thread.State.TIMED_WAITING) {
+                Thread.sleep(5);
+            }
+            release.countDown();
+            closing.join();
+
+            assertEquals(0, notificationsIn(pool));
         }
     }
 

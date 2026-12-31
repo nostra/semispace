@@ -121,8 +121,12 @@ public class SemiSpace implements SemiSpaceInterface {
         this.storage = Objects.requireNonNull(storage, "Storage cannot be null");
         listeners = new ConcurrentHashMap<>();
         statistics = new SemiSpaceStatistics();
-        this.serializer = serializer;
+        this.serializer = Objects.requireNonNull(serializer, "Serializer cannot be null");
         this.admin = admin;
+        if (!storage.supports(serializer.mediaType())) {
+            throw new SemiSpaceUsageException(storage.getClass().getSimpleName() + " does not support " + serializer.mediaType() +
+                    ", which is what " + serializer.getClass().getSimpleName() + " creates.");
+        }
         storage.subscribe(this::receiveEvent);
     }
 

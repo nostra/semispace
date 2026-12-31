@@ -110,6 +110,8 @@ final class EventReceiver implements AutoCloseable {
         try (var statement = connection.createStatement()) {
             statement.execute("UNLISTEN *");
         }
+        // Events which have arrived since the last time are kept in the connection
+        connection.unwrap(PGConnection.class).getNotifications();
     }
 
     void subscribe(Consumer<StorageEvent> subscriber) {
