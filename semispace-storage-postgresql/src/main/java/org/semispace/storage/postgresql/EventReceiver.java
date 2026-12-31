@@ -59,6 +59,9 @@ final class EventReceiver implements AutoCloseable {
 
     private final Thread thread;
 
+    /// What has arrived of the current event. Only used by the thread.
+    private final StringBuilder event = new StringBuilder();
+
     private EventReceiver(DataSource dataSource, Connection connection) {
         this.dataSource = dataSource;
         this.thread = Thread.ofPlatform().daemon().name("semispace-postgresql-events").unstarted(() -> run(connection));
@@ -72,20 +75,6 @@ final class EventReceiver implements AutoCloseable {
             return receiver;
         } catch (SQLException e) {
             throw new SemiSpaceInternalException("Could not listen for events. Does the table semispace_entry exist?", e);
-        }
-    }
-
-    void subscribe(Consumer<StorageEvent> subscriber) {
-        subscribers.add(requireNonNull(subscriber, "subscriber"));
-    }
-
-    @Override
-    public void close() {
-        closed.countDown();
-        try {
-            thread.join(LONGEST_CLOSE);
-        } catch (InterruptedException _) {
-            Thread.currentThread().interrupt();
         }
     }
 
@@ -106,6 +95,34 @@ final class EventReceiver implements AutoCloseable {
             row.next();
             var channel = row.getString(1);
             statement.execute("LISTEN " + channel);
+        }
+    }
+
+    private static void check(Connection connection) throws SQLException {
+        if (!connection.isValid(CHECK_TIMEOUT_SECONDS)) {
+            connection.abort(Runnable::run);
+            throw new SQLException("No answer from the database within " + CHECK_TIMEOUT_SECONDS + " seconds");
+        }
+    }
+
+    /// The connection may be used by others, if it is from a pool. If it is broken, this fails, and tells the pool so.
+    private static void stopListening(Connection connection) throws SQLException {
+        try (var statement = connection.createStatement()) {
+            statement.execute("UNLISTEN *");
+        }
+    }
+
+    void subscribe(Consumer<StorageEvent> subscriber) {
+        subscribers.add(requireNonNull(subscriber, "subscriber"));
+    }
+
+    @Override
+    public void close() {
+        closed.countDown();
+        try {
+            thread.join(LONGEST_CLOSE);
+        } catch (InterruptedException _) {
+            Thread.currentThread().interrupt();
         }
     }
 
@@ -131,26 +148,12 @@ final class EventReceiver implements AutoCloseable {
         var checked = System.nanoTime();
         while (!isClosed()) {
             for (var notification : notifications.getNotifications(WAIT_MS)) {
-                deliver(notification.getParameter());
+                receive(notification.getParameter());
             }
             if (System.nanoTime() - checked > CHECK_INTERVAL.toNanos()) {
                 check(connection);
                 checked = System.nanoTime();
             }
-        }
-    }
-
-    private static void check(Connection connection) throws SQLException {
-        if (!connection.isValid(CHECK_TIMEOUT_SECONDS)) {
-            connection.abort(Runnable::run);
-            throw new SQLException("No answer from the database within " + CHECK_TIMEOUT_SECONDS + " seconds");
-        }
-    }
-
-    /// The connection may be used by others, if it is from a pool. If it is broken, this fails, and tells the pool so.
-    private static void stopListening(Connection connection) throws SQLException {
-        try (var statement = connection.createStatement()) {
-            statement.execute("UNLISTEN *");
         }
     }
 
@@ -184,13 +187,27 @@ final class EventReceiver implements AutoCloseable {
     }
 
     /// The thread must survive a failing subscriber, as there will be more events.
-    private void deliver(String message) {
+    private void receive(String message) {
         try {
-            var event = JsonConverter.readEvent(message);
-            subscribers.forEach(subscriber -> subscriber.accept(event));
+            join(message).map(JsonConverter::readEvent).ifPresent(this::deliver);
         } catch (RuntimeException e) {
             log.error("Could not deliver event {}", message, e);
         }
+    }
+
+    /// @param message `number/total/id/text`, where the texts of all the messages make up the event
+    /// @return The event, if this was the last of its messages
+    private Optional<String> join(String message) {
+        var fields = message.split("/", 4);
+        if (fields[0].equals("1")) {
+            event.setLength(0);
+        }
+        event.append(fields[3]);
+        return fields[0].equals(fields[1]) ? Optional.of(event.toString()) : Optional.empty();
+    }
+
+    private void deliver(StorageEvent storageEvent) {
+        subscribers.forEach(subscriber -> subscriber.accept(storageEvent));
     }
 
     @FunctionalInterface

@@ -1,4 +1,5 @@
-CREATE TABLE IF NOT EXISTS semispace_entry (
+CREATE TABLE IF NOT EXISTS semispace_entry
+(
     id          bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     entry_group text        NOT NULL,
     search      jsonb       NOT NULL,

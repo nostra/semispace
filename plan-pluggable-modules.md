@@ -295,10 +295,12 @@ Decided:
 
 ### F2. Robust events
 
+**Status:** done.
+
 1. **Done.** The storage connects again when the connection which receives events is broken, and tries each second while the
    database is down. An idle connection is checked each 10 seconds. Listeners miss what happens in the meantime.
-2. Events with a large search map. A message must be less than 8000 bytes, and the event is now left out if it is not. An
-   id is enough for new elements, but the row is gone when an element is taken or expired.
+2. **Done.** Events with a large search map. A message must be less than 8000 bytes, so an event is split into several, which
+   the receiver joins. PostgreSQL delivers the messages of a transaction together and in order.
 
 ### F3. The whole space
 

@@ -19,26 +19,23 @@
 package org.semispace.storage.postgresql;
 
 import module java.base;
-
-import java.sql.PreparedStatement;
-import java.sql.ResultSet;
-import java.sql.SQLException;
-import javax.sql.DataSource;
-
 import org.postgresql.PGStatement;
-
 import org.semispace.exception.SemiSpaceInternalException;
 import org.semispace.spi.SerializedObject;
 import org.semispace.spi.SpaceStorage;
 import org.semispace.spi.StorageEvent;
 import org.semispace.spi.StorageEvent.Kind;
-import org.semispace.spi.StoredEntry;
-
-import static java.util.Objects.requireNonNull;
 import static org.semispace.spi.StorageEvent.Kind.AVAILABLE;
 import static org.semispace.spi.StorageEvent.Kind.EXPIRED;
 import static org.semispace.spi.StorageEvent.Kind.RENEWED;
 import static org.semispace.spi.StorageEvent.Kind.TAKEN;
+import org.semispace.spi.StoredEntry;
+
+import javax.sql.DataSource;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import static java.util.Objects.requireNonNull;
 
 /// Keeps the entries in PostgreSQL. Spaces on different servers share the entries when they use the same database.
 ///
@@ -52,6 +49,9 @@ public final class PostgresqlStorage implements SpaceStorage {
     /// Identifies the table, as spaces in other schemas of the same database must not get the events.
     static final String CHANNEL = "'semispace_' || 'semispace_entry'::regclass::oid";
 
+    /// PostgreSQL refuses messages of 8000 bytes or more, and a character is at most 4 bytes.
+    private static final int MESSAGE_LENGTH = 1900;
+
     /// Well within what a `timestamptz` can hold.
     private static final Duration LONGEST_LEASE = Duration.ofDays(100_000 * 365L);
 
@@ -60,43 +60,43 @@ public final class PostgresqlStorage implements SpaceStorage {
     private static final String LIVE_UNTIL_MICROS = "(extract(epoch FROM live_until) * 1000000)::bigint";
 
     private static final String COLUMNS =
-        "id, entry_group, search, type, content, " + LIVE_UNTIL_MICROS + " AS live_until_micros";
+            "id, entry_group, search, type, content, " + LIVE_UNTIL_MICROS + " AS live_until_micros";
 
     private static final String MATCHING = """
-        FROM semispace_entry
-        WHERE entry_group = ? AND search @> ?::jsonb AND live_until >= now()
-        ORDER BY id
-        LIMIT 1
-        """;
+            FROM semispace_entry
+            WHERE entry_group = ? AND search @> ?::jsonb AND live_until >= now()
+            ORDER BY id
+            LIMIT 1
+            """;
 
     private static final String INSERT = publishing(AVAILABLE, """
-        INSERT INTO semispace_entry (entry_group, search, type, content, live_until)
-        VALUES (?, ?::jsonb, ?, ?::jsonb, %s)
-        """.formatted(END_OF_LEASE));
+            INSERT INTO semispace_entry (entry_group, search, type, content, live_until)
+            VALUES (?, ?::jsonb, ?, ?::jsonb, %s)
+            """.formatted(END_OF_LEASE));
 
     private static final String FIND = "SELECT " + COLUMNS + " " + MATCHING;
 
     /// Passes entries which others are about to take, instead of waiting for them.
     private static final String TAKE = publishing(TAKEN, """
-        DELETE FROM semispace_entry
-        WHERE id = (SELECT id %s FOR UPDATE SKIP LOCKED)
-        """.formatted(MATCHING));
+            DELETE FROM semispace_entry
+            WHERE id = (SELECT id %s FOR UPDATE SKIP LOCKED)
+            """.formatted(MATCHING));
 
     private static final String FIND_BY_ID =
-        "SELECT " + COLUMNS + " FROM semispace_entry WHERE id = ? AND live_until >= now()";
+            "SELECT " + COLUMNS + " FROM semispace_entry WHERE id = ? AND live_until >= now()";
 
     private static final String CANCEL = publishing(EXPIRED, "DELETE FROM semispace_entry WHERE id = ?");
 
     private static final String RENEW = publishing(RENEWED, """
-        UPDATE semispace_entry SET live_until = %s
-        WHERE id = ? AND live_until >= now()
-        """.formatted(END_OF_LEASE));
+            UPDATE semispace_entry SET live_until = %s
+            WHERE id = ? AND live_until >= now()
+            """.formatted(END_OF_LEASE));
 
     /// Entries are locked first, as several spaces doing this at the same time could otherwise cause a deadlock.
     private static final String REMOVE_EXPIRED = publishing(EXPIRED, """
-        DELETE FROM semispace_entry
-        WHERE id IN (SELECT id FROM semispace_entry WHERE live_until < now() FOR UPDATE SKIP LOCKED)
-        """);
+            DELETE FROM semispace_entry
+            WHERE id IN (SELECT id FROM semispace_entry WHERE live_until < now() FOR UPDATE SKIP LOCKED)
+            """);
 
     private static final String SIZE = "SELECT count(*) FROM semispace_entry";
 
@@ -111,6 +111,58 @@ public final class PostgresqlStorage implements SpaceStorage {
         this.events = EventReceiver.open(dataSource);
     }
 
+    /// Send an event about each row which the statement changes. It is split into as many messages as needed, which
+    /// [EventReceiver] joins. PostgreSQL delivers the messages of a transaction together, and in the same order.
+    ///
+    /// Each message starts with its number, the number of messages, and the id. Without this, PostgreSQL would leave out
+    /// messages with the same text.
+    private static String publishing(Kind kind, String statement) {
+        return """
+                WITH changed AS (
+                    %s RETURNING *
+                ), event AS (
+                    SELECT *, jsonb_build_object(
+                        'kind', '%s',
+                        'id', id,
+                        'group', entry_group,
+                        'search', search,
+                        'liveUntilMicros', %s
+                    )::text AS event
+                    FROM changed
+                )
+                SELECT %s, (
+                    SELECT count(pg_notify(%s, concat_ws('/', part, parts, id, substr(event, (part - 1) * %d + 1, %d)))::text)
+                    FROM ceil(length(event) / %d.0) AS parts, generate_series(1, parts::int) AS part
+                )
+                FROM event
+                """.formatted(
+                statement, kind, LIVE_UNTIL_MICROS, COLUMNS, CHANNEL, MESSAGE_LENGTH, MESSAGE_LENGTH, MESSAGE_LENGTH);
+    }
+
+    private static <T> List<T> read(PreparedStatement statement, RowMapper<T> mapper) throws SQLException {
+        try (var rows = statement.executeQuery()) {
+            var result = new ArrayList<T>();
+            while (rows.next()) {
+                result.add(mapper.map(rows));
+            }
+            return result;
+        }
+    }
+
+    private static StoredEntry toEntry(ResultSet row) throws SQLException {
+        return new StoredEntry(
+                row.getLong("id"),
+                row.getString("entry_group"),
+                JsonConverter.readMap(row.getString("search")),
+                new SerializedObject(row.getString("type"), JsonConverter.canonical(row.getString("content"))),
+                JsonConverter.instantOf(row.getLong("live_until_micros"))
+        );
+    }
+
+    private static long micros(Duration lease) {
+        return TimeUnit.MICROSECONDS.convert(lease.compareTo(LONGEST_LEASE) < 0 ? lease : LONGEST_LEASE);
+    }
+
     @Override
     public void subscribe(Consumer<StorageEvent> subscriber) {
         events.subscribe(subscriber);
@@ -119,7 +171,7 @@ public final class PostgresqlStorage implements SpaceStorage {
     @Override
     public StoredEntry insert(String group, Map<String, String> searchMap, SerializedObject content, Duration lease) {
         return entries(INSERT, group, JsonConverter.write(searchMap), content.type(), content.content(), micros(lease))
-            .getFirst();
+                .getFirst();
     }
 
     @Override
@@ -168,27 +220,6 @@ public final class PostgresqlStorage implements SpaceStorage {
         return getClass().getSimpleName() + "[" + dataSource + "]";
     }
 
-    /// Send an event about each row which the statement changes. PostgreSQL refuses messages of 8000 bytes or more. The
-    /// event is then left out, as the change would otherwise fail.
-    private static String publishing(Kind kind, String statement) {
-        return """
-            WITH changed AS (
-                %s RETURNING *
-            ), event AS (
-                SELECT *, jsonb_build_object(
-                    'kind', '%s',
-                    'id', id,
-                    'group', entry_group,
-                    'search', search,
-                    'liveUntilMicros', %s
-                )::text AS message
-                FROM changed
-            )
-            SELECT %s, CASE WHEN octet_length(message) < 8000 THEN pg_notify(%s, message) END
-            FROM event
-            """.formatted(statement, kind, LIVE_UNTIL_MICROS, COLUMNS, CHANNEL);
-    }
-
     private List<StoredEntry> entries(String sql, Object... parameters) {
         return query(sql, PostgresqlStorage::toEntry, parameters);
     }
@@ -208,30 +239,6 @@ public final class PostgresqlStorage implements SpaceStorage {
         } catch (SQLException e) {
             throw new SemiSpaceInternalException("Statement failed in PostgreSQL: " + sql, e);
         }
-    }
-
-    private static <T> List<T> read(PreparedStatement statement, RowMapper<T> mapper) throws SQLException {
-        try (var rows = statement.executeQuery()) {
-            var result = new ArrayList<T>();
-            while (rows.next()) {
-                result.add(mapper.map(rows));
-            }
-            return result;
-        }
-    }
-
-    private static StoredEntry toEntry(ResultSet row) throws SQLException {
-        return new StoredEntry(
-            row.getLong("id"),
-            row.getString("entry_group"),
-            JsonConverter.readMap(row.getString("search")),
-            new SerializedObject(row.getString("type"), JsonConverter.canonical(row.getString("content"))),
-            JsonConverter.instantOf(row.getLong("live_until_micros"))
-        );
-    }
-
-    private static long micros(Duration lease) {
-        return TimeUnit.MICROSECONDS.convert(lease.compareTo(LONGEST_LEASE) < 0 ? lease : LONGEST_LEASE);
     }
 
     @FunctionalInterface

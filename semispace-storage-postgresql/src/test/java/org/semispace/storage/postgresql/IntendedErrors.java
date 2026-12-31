@@ -19,7 +19,6 @@
 package org.semispace.storage.postgresql;
 
 import module java.base;
-
 import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
 import org.junit.jupiter.api.extension.AfterEachCallback;
@@ -33,6 +32,10 @@ class IntendedErrors implements BeforeEachCallback, AfterEachCallback {
     /// The connection pool also tells about broken connections.
     private static final List<String> LOGGERS = List.of(EventReceiver.class.getName(), "com.zaxxer.hikari.pool.ProxyConnection");
 
+    private static void setLevel(Level level) {
+        LOGGERS.forEach(name -> ((Logger) LoggerFactory.getLogger(name)).setLevel(level));
+    }
+
     @Override
     public void beforeEach(ExtensionContext context) {
         setLevel(Level.OFF);
@@ -42,9 +45,5 @@ class IntendedErrors implements BeforeEachCallback, AfterEachCallback {
     @Override
     public void afterEach(ExtensionContext context) {
         setLevel(null);
-    }
-
-    private static void setLevel(Level level) {
-        LOGGERS.forEach(name -> ((Logger) LoggerFactory.getLogger(name)).setLevel(level));
     }
 }
