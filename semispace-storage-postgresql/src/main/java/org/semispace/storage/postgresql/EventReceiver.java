@@ -19,22 +19,21 @@
 package org.semispace.storage.postgresql;
 
 import module java.base;
-
-import java.sql.Connection;
-import java.sql.SQLException;
-import javax.sql.DataSource;
-
 import org.postgresql.PGConnection;
+import org.semispace.exception.SemiSpaceInternalException;
+import org.semispace.spi.StorageEvent;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import org.semispace.exception.SemiSpaceInternalException;
-import org.semispace.spi.StorageEvent;
-
+import javax.sql.DataSource;
+import java.sql.Connection;
+import java.sql.SQLException;
 import static java.util.Objects.requireNonNull;
 
 /// Receives the events which all storages with the same table send, including the one which owns this receiver. It has a
 /// connection and a thread of its own.
+///
+/// A broken connection is replaced. Events sent in the meantime are lost.
 final class EventReceiver implements AutoCloseable {
 
     private static final Logger log = LoggerFactory.getLogger(EventReceiver.class);
@@ -42,29 +41,33 @@ final class EventReceiver implements AutoCloseable {
     /// How long it can take to close. Events are received at once, and nothing is sent to the database while waiting.
     private static final int WAIT_MS = 50;
 
-    private final Connection connection;
+    /// A connection can be broken without anyone telling, such as when a server loses its power.
+    private static final Duration CHECK_INTERVAL = Duration.ofSeconds(10);
+
+    private static final int CHECK_TIMEOUT_SECONDS = 5;
+
+    private static final Duration RETRY_INTERVAL = Duration.ofSeconds(1);
+
+    /// The data source may need long to give up when the database is down.
+    private static final Duration LONGEST_CLOSE = Duration.ofSeconds(5);
+
+    private final DataSource dataSource;
 
     private final List<Consumer<StorageEvent>> subscribers = new CopyOnWriteArrayList<>();
 
-    private final Thread thread = Thread.ofPlatform().daemon().name("semispace-postgresql-events").unstarted(this::receive);
+    private final CountDownLatch closed = new CountDownLatch(1);
 
-    private volatile boolean closed;
+    private final Thread thread;
 
-    private EventReceiver(Connection connection) {
-        this.connection = connection;
+    private EventReceiver(DataSource dataSource, Connection connection) {
+        this.dataSource = dataSource;
+        this.thread = Thread.ofPlatform().daemon().name("semispace-postgresql-events").unstarted(() -> run(connection));
     }
 
     /// Events sent after this method has returned, are received.
     static EventReceiver open(DataSource dataSource) {
         try {
-            var connection = dataSource.getConnection();
-            try {
-                listen(connection);
-            } catch (SQLException e) {
-                connection.close();
-                throw e;
-            }
-            var receiver = new EventReceiver(connection);
+            var receiver = new EventReceiver(dataSource, connect(dataSource));
             receiver.thread.start();
             return receiver;
         } catch (SQLException e) {
@@ -78,11 +81,22 @@ final class EventReceiver implements AutoCloseable {
 
     @Override
     public void close() {
-        closed = true;
+        closed.countDown();
         try {
-            thread.join();
+            thread.join(LONGEST_CLOSE);
         } catch (InterruptedException _) {
             Thread.currentThread().interrupt();
+        }
+    }
+
+    private static Connection connect(DataSource dataSource) throws SQLException {
+        var connection = dataSource.getConnection();
+        try {
+            listen(connection);
+            return connection;
+        } catch (SQLException e) {
+            connection.close();
+            throw e;
         }
     }
 
@@ -95,25 +109,78 @@ final class EventReceiver implements AutoCloseable {
         }
     }
 
-    private void receive() {
-        try (connection) {
-            var notifications = connection.unwrap(PGConnection.class);
-            while (!closed) {
-                for (var notification : notifications.getNotifications(WAIT_MS)) {
-                    deliver(notification.getParameter());
-                }
-            }
-            stopListening();
-        } catch (SQLException e) {
-            log.error("Lost the connection which receives events. Listeners are no longer notified.", e);
+    private void run(Connection first) {
+        var connection = Optional.of(first);
+        while (connection.isPresent()) {
+            receiveFrom(connection.get());
+            connection = reconnect();
         }
     }
 
-    /// The connection may be used by others, if it is from a pool.
-    private void stopListening() throws SQLException {
+    /// Returns when the receiver is closed, or the connection is broken.
+    private void receiveFrom(Connection connection) {
+        try (connection; Listening _ = () -> stopListening(connection)) {
+            receiveUntilClosed(connection);
+        } catch (SQLException e) {
+            log.warn("Lost the connection which receives events. Listeners are not notified until there is a new one.", e);
+        }
+    }
+
+    private void receiveUntilClosed(Connection connection) throws SQLException {
+        var notifications = connection.unwrap(PGConnection.class);
+        var checked = System.nanoTime();
+        while (!isClosed()) {
+            for (var notification : notifications.getNotifications(WAIT_MS)) {
+                deliver(notification.getParameter());
+            }
+            if (System.nanoTime() - checked > CHECK_INTERVAL.toNanos()) {
+                check(connection);
+                checked = System.nanoTime();
+            }
+        }
+    }
+
+    private static void check(Connection connection) throws SQLException {
+        if (!connection.isValid(CHECK_TIMEOUT_SECONDS)) {
+            connection.abort(Runnable::run);
+            throw new SQLException("No answer from the database within " + CHECK_TIMEOUT_SECONDS + " seconds");
+        }
+    }
+
+    /// The connection may be used by others, if it is from a pool. If it is broken, this fails, and tells the pool so.
+    private static void stopListening(Connection connection) throws SQLException {
         try (var statement = connection.createStatement()) {
             statement.execute("UNLISTEN *");
         }
+    }
+
+    /// @return Empty if the receiver is closed
+    private Optional<Connection> reconnect() {
+        while (!isClosed()) {
+            try {
+                var connection = connect(dataSource);
+                log.info("Receives events again");
+                return Optional.of(connection);
+            } catch (SQLException | RuntimeException e) {
+                log.debug("Could not connect. Trying again in {}", RETRY_INTERVAL, e);
+                pause();
+            }
+        }
+        return Optional.empty();
+    }
+
+    /// Ends at once if the receiver is closed.
+    private void pause() {
+        try {
+            closed.await(RETRY_INTERVAL.toMillis(), TimeUnit.MILLISECONDS);
+        } catch (InterruptedException _) {
+            closed.countDown();
+            Thread.currentThread().interrupt();
+        }
+    }
+
+    private boolean isClosed() {
+        return closed.getCount() == 0;
     }
 
     /// The thread must survive a failing subscriber, as there will be more events.
@@ -124,5 +191,11 @@ final class EventReceiver implements AutoCloseable {
         } catch (RuntimeException e) {
             log.error("Could not deliver event {}", message, e);
         }
+    }
+
+    @FunctionalInterface
+    private interface Listening extends AutoCloseable {
+        @Override
+        void close() throws SQLException;
     }
 }

@@ -19,29 +19,29 @@
 package org.semispace.storage.postgresql;
 
 import module java.base;
-
-import java.sql.SQLException;
-import javax.sql.DataSource;
-
 import com.zaxxer.hikari.HikariConfig;
 import com.zaxxer.hikari.HikariDataSource;
 import org.junit.jupiter.api.AfterAll;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.fail;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
-import org.tabletest.junit.TableTest;
-import org.testcontainers.postgresql.PostgreSQLContainer;
-
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.postgresql.ds.PGSimpleDataSource;
 import org.semispace.exception.SemiSpaceInternalException;
 import org.semispace.spi.SerializedObject;
 import org.semispace.spi.SpaceStorage;
 import org.semispace.spi.StorageEvent;
-import org.semispace.storage.tests.SpaceStorageContract;
-
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNull;
-import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.semispace.spi.StorageEvent.Kind.AVAILABLE;
 import static org.semispace.spi.StorageEvent.Kind.TAKEN;
+import org.semispace.storage.tests.SpaceStorageContract;
+import org.tabletest.junit.TableTest;
+import org.testcontainers.postgresql.PostgreSQLContainer;
+
+import javax.sql.DataSource;
+import java.sql.SQLException;
 
 /// Needs Docker.
 class PostgresqlStorageTest extends SpaceStorageContract {
@@ -166,11 +166,14 @@ class PostgresqlStorageTest extends SpaceStorageContract {
     }
 
     @Test
+    @ExtendWith(IntendedErrors.class)
     void subscriberWhichFailsDoesNotStopTheEvents() throws Exception {
         try (var storage = new PostgresqlStorage(dataSource)) {
             var events = eventsOf(storage);
             storage.subscribe(_ -> {
-                throw new IllegalStateException("Intended by the test");
+                IllegalStateException ise = new IllegalStateException("Intended by the test");
+                ise.setStackTrace(new StackTraceElement[0]);
+                throw ise;
             });
 
             var first = storage.insert("orders", Map.of(), CONTENT, LEASE);
@@ -182,10 +185,68 @@ class PostgresqlStorageTest extends SpaceStorageContract {
     }
 
     @Test
+    @ExtendWith(IntendedErrors.class)
+    void eventsArriveAgainAfterABrokenConnection() throws Exception {
+        try (var storage = new PostgresqlStorage(dataSource)) {
+            var events = eventsOf(storage);
+
+            breakConnections(withoutPool("postgres"));
+
+            assertEventsArrive(storage, events);
+        }
+    }
+
+    /// Without a connection pool, as the pool would do some of the waiting.
+    @Test
+    @ExtendWith(IntendedErrors.class)
+    void eventsArriveAgainAfterTheDatabaseWasDown() throws Exception {
+        try (var storage = new PostgresqlStorage(withoutPool(POSTGRESQL.getDatabaseName()))) {
+            var events = eventsOf(storage);
+            var maintenance = withoutPool("postgres");
+
+            execute(maintenance, "ALTER DATABASE test ALLOW_CONNECTIONS false");
+            try {
+                breakConnections(maintenance);
+                letTimePass(Duration.ofMillis(1500)); // Longer than it takes to try again
+            } finally {
+                execute(maintenance, "ALTER DATABASE test ALLOW_CONNECTIONS true");
+            }
+
+            assertEventsArrive(storage, events);
+        }
+    }
+
+    @Test
     void missingTableIsDiscoveredAtOnce() {
         try (var pool = connectionPool("missing")) {
             assertThrows(SemiSpaceInternalException.class, () -> new PostgresqlStorage(pool));
         }
+    }
+
+    /// Writes until an event arrives, as it is not known when the storage is connected again.
+    private static void assertEventsArrive(SpaceStorage storage, BlockingQueue<StorageEvent> events) throws Exception {
+        for (int i = 0; i < 100; i++) {
+            storage.insert("orders", Map.of(), CONTENT, LEASE);
+            if (events.poll(100, TimeUnit.MILLISECONDS) != null) {
+                return;
+            }
+        }
+        fail("No events arrived");
+    }
+
+    /// Breaks those which receive events, and leaves the others in the pool alone.
+    private static void breakConnections(DataSource maintenance) {
+        execute(maintenance, "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE query LIKE 'LISTEN %'");
+    }
+
+    private static DataSource withoutPool(String database) {
+        var source = new PGSimpleDataSource();
+        source.setServerNames(new String[] {POSTGRESQL.getHost()});
+        source.setPortNumbers(new int[] {POSTGRESQL.getMappedPort(5432)});
+        source.setDatabaseName(database);
+        source.setUser(POSTGRESQL.getUsername());
+        source.setPassword(POSTGRESQL.getPassword());
+        return source;
     }
 
     private static BlockingQueue<StorageEvent> eventsOf(SpaceStorage storage) {

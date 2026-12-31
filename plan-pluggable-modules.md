@@ -295,8 +295,8 @@ Decided:
 
 ### F2. Robust events
 
-1. Reconnect when the connection which receives events is broken. Until then, listeners are not notified any more, and
-   `read` and `take` only find elements from the search every 2 seconds.
+1. **Done.** The storage connects again when the connection which receives events is broken, and tries each second while the
+   database is down. An idle connection is checked each 10 seconds. Listeners miss what happens in the meantime.
 2. Events with a large search map. A message must be less than 8000 bytes, and the event is now left out if it is not. An
    id is enough for new elements, but the row is gone when an element is taken or expired.
 
