@@ -11,6 +11,14 @@ https://central.sonatype.com/artifact/org.apache.maven/apache-maven/versions
 ./mvnw wrapper:wrapper -Dmaven=3.10.3
 ```
 
+## Building
+
+```
+./mvnw verify
+```
+
+The tests need Docker.
+
 ## Installation
 
 SemiSpace is distributed on Maven Central: https://central.sonatype.com/search?q=semispace-main.semispace.org
@@ -50,6 +58,19 @@ keeps the elements in memory:
 You can also make your own, by implementing `org.semispace.spi.SemiSpaceSerializer` or `org.semispace.spi.SpaceStorage`.
 Supply it to `SemiSpace.retrieveSpace(..)`, or register it as a Java service. `semispace-storage-tests` has the tests
 which a storage must pass.
+
+#### Storage in PostgreSQL
+
+From version 2.1.1, servers can share a space through PostgreSQL. Replace `semispace-storage-memory` with
+`semispace-storage-postgresql`, run
+[postgresql.sql](semispace-storage-postgresql/src/main/resources/META-INF/semispace/postgresql.sql), and supply the
+storage:
+
+```java
+SemiSpaceInterface space = SemiSpace.retrieveSpace(new JacksonSerializer(), new PostgresqlStorage(dataSource));
+```
+
+See [what to be aware of](semispace-storage-postgresql/src/site/apt/index.apt).
 
 #### Upgrading from 2.0.x
 

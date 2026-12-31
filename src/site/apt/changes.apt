@@ -4,6 +4,14 @@
 
  Changes over the versions from version 1.0.0.
 
+2.1.1
+
+*----------------------------------+------------+
+|| Change or bug || Change
+*----------------------------------+------------+
+| New module semispace-storage-postgresql | Servers can share a space through PostgreSQL |
+*----------------------------------+------------+
+
 2.1.0
 
 *----------------------------------+------------+

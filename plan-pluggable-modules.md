@@ -317,10 +317,7 @@ Decided:
 
 ### F4. Documentation
 
-1. README, `changes.apt` and the site.
-2. **Known limitations:** JSONB does not accept the character `\u0000` in strings. Transactions which use `NOTIFY` are
-   committed one at a time. The first searches after a large number of writes to an empty table are slow, until autovacuum
-   has analyzed the table.
+**Status:** done. The README tells how to start, and the site has a page for the module with what to be aware of.
 
 ---
 
