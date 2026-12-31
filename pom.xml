@@ -4,7 +4,7 @@
     <groupId>org.semispace</groupId>
     <artifactId>semispace</artifactId>
     <packaging>pom</packaging>
-    <version>2.1.0-SNAPSHOT</version>
+    <version>2.1.1-SNAPSHOT</version>
     <name>semispace</name>
     <description>SemiSpace is a light weight JavaSpaces inspired tuple space which is easy to integrate with
         existing technology.
@@ -58,7 +58,7 @@
 
         <project.reporting.outputEncoding>UTF-8</project.reporting.outputEncoding>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
-        <project.build.outputTimestamp>2026-12-27T10:24:54Z</project.build.outputTimestamp>
+        <project.build.outputTimestamp>2026-12-30T12:02:30Z</project.build.outputTimestamp>
         <file.encoding>UTF-8</file.encoding>
 
         <jacoco-maven-plugin.version>0.8.16</jacoco-maven-plugin.version>
@@ -410,6 +410,8 @@
                     <version>true</version>
                     <author>true</author>
                     <keywords>true</keywords>
+                    <!-- Has no module descriptor, and the aggregate cannot mix named and unnamed modules -->
+                    <skippedModules>semispace-storage-tests</skippedModules>
                 </configuration>
                 <reportSets>
                     <!-- test-aggregate is left out: with module-info.java it runs javadoc with
@@ -417,7 +419,6 @@
                     <reportSet>
                         <reports>
                             <report>javadoc</report>
-                            <report>test-javadoc</report>
                             <report>aggregate</report>
                         </reports>
                     </reportSet>
