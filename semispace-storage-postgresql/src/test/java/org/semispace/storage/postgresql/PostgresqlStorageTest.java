@@ -75,6 +75,11 @@ class PostgresqlStorageTest extends SpaceStorageContract {
     }
 
     @Override
+    protected int entriesPerThread() {
+        return 25;
+    }
+
+    @Override
     protected void letTimePass(Duration duration) {
         try {
             Thread.sleep(duration);

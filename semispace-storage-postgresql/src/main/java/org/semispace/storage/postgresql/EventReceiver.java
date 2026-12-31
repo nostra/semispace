@@ -40,7 +40,7 @@ final class EventReceiver implements AutoCloseable {
     private static final Logger log = LoggerFactory.getLogger(EventReceiver.class);
 
     /// How long it can take to close. Events are received at once, and nothing is sent to the database while waiting.
-    private static final int WAIT_MS = 200;
+    private static final int WAIT_MS = 50;
 
     private final Connection connection;
 
