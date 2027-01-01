@@ -99,3 +99,9 @@ SemiSpaceInterface space = SemiSpace.retrieveSpace(JacksonSerializer.allowing("o
 * Use `JacksonSerializer.allowingXml(..)` for XML.
 
 A refused payload is not delivered to the actor. This is logged as an error naming the class.
+
+## Drawing how your project uses the space
+
+[spacedotdoc](skills/spacedotdoc/SKILL.md) is an AI agent skill which draws what passes through the space in your
+project. Copy `skills/spacedotdoc` to your agent's skills, such as `.claude/skills`, and run `/spacedotdoc`. The drawing
+is written to `docs/semispace.svg`, and needs [Graphviz](https://graphviz.org).
