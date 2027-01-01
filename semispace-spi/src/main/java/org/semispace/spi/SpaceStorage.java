@@ -32,6 +32,13 @@ import module java.base;
 /// No method waits for an entry to appear. That is done by the space, by means of the events.
 public interface SpaceStorage extends AutoCloseable {
 
+    /// A space refuses to start with a serializer which has a format the storage does not support.
+    ///
+    /// @param mediaType See [SemiSpaceSerializer#mediaType()]
+    default boolean supports(String mediaType) {
+        return true;
+    }
+
     /// Each space which uses the storage calls this once, before any other method.
     ///
     /// An event must never be sent twice to the same space, but may be lost, such as when a connection is broken. The
@@ -45,9 +52,9 @@ public interface SpaceStorage extends AutoCloseable {
     ///
     /// @param group     Entries are only found by searches in the same group
     /// @param searchMap Properties which a template is compared with
-    /// @param content   The object itself
+    /// @param content   The object itself. The storage may return it in a canonical format with the same meaning.
     /// @param lease     Duration from now
-    /// @return The entry, with the id it was given
+    /// @return The entry as it was stored, with the id it was given
     StoredEntry insert(String group, Map<String, String> searchMap, SerializedObject content, Duration lease);
 
     Optional<StoredEntry> find(String group, Map<String, String> template);

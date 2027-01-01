@@ -26,6 +26,7 @@
 
 package org.semispace.admin;
 
+import org.jspecify.annotations.Nullable;
 import org.semispace.SemiSpace;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -44,7 +45,7 @@ public class PeriodicHarvest {
     private static final Logger log = LoggerFactory.getLogger(PeriodicHarvest.class);
     private final ScheduledExecutorService scheduler = Executors.newScheduledThreadPool(1);
     private SemiSpaceAdmin semiSpaceAdmin;
-    private ScheduledFuture<?> handle;
+    private @Nullable ScheduledFuture<?> handle;
 
     public PeriodicHarvest(SemiSpaceAdmin semiSpaceAdmin) {
         this.semiSpaceAdmin = semiSpaceAdmin;

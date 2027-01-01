@@ -11,6 +11,14 @@ https://central.sonatype.com/artifact/org.apache.maven/apache-maven/versions
 ./mvnw wrapper:wrapper -Dmaven=3.10.3
 ```
 
+## Building
+
+```
+./mvnw verify
+```
+
+The tests need Docker.
+
 ## Installation
 
 SemiSpace is distributed on Maven Central: https://central.sonatype.com/search?q=semispace-main.semispace.org
@@ -26,17 +34,17 @@ keeps the elements in memory:
         <dependency>
             <groupId>org.semispace</groupId>
             <artifactId>semispace-main</artifactId>
-            <version>2.1.0</version>
+            <version>2.2.0</version>
         </dependency>
         <dependency>
             <groupId>org.semispace</groupId>
             <artifactId>semispace-serializer-jackson</artifactId>
-            <version>2.1.0</version>
+            <version>2.2.0</version>
         </dependency>
         <dependency>
             <groupId>org.semispace</groupId>
             <artifactId>semispace-storage-memory</artifactId>
-            <version>2.1.0</version>
+            <version>2.2.0</version>
         </dependency>
         <!-- Only needed if serializing to XML -->
         <dependency>
@@ -51,6 +59,19 @@ You can also make your own, by implementing `org.semispace.spi.SemiSpaceSerializ
 Supply it to `SemiSpace.retrieveSpace(..)`, or register it as a Java service. `semispace-storage-tests` has the tests
 which a storage must pass.
 
+#### Storage in PostgreSQL
+
+From version 2.2.0, servers can share a space through PostgreSQL. Replace `semispace-storage-memory` with
+`semispace-storage-postgresql`, run
+[postgresql.sql](semispace-storage-postgresql/src/main/resources/META-INF/semispace/postgresql.sql), and supply the
+storage:
+
+```java
+SemiSpaceInterface space = SemiSpace.retrieveSpace(new JacksonSerializer(), new PostgresqlStorage(dataSource));
+```
+
+See [what to be aware of](semispace-storage-postgresql/src/site/apt/index.apt).
+
 #### Upgrading from 2.0.x
 
 * Add the dependencies `semispace-serializer-jackson` and `semispace-storage-memory`.
@@ -60,6 +81,15 @@ which a storage must pass.
 * `SemiSpaceSerializer` is moved to the package `org.semispace.spi`, and has new methods.
 * `SemiSpace.readHolderById` is replaced by `findById`, and `findAllHolderIds` is removed.
 * `SemiSpaceAdmin` no longer elects a master among several spaces, and does not take a serializer.
+
+### Actors
+
+Actors send messages to each other through the space. Each server has a hub for its actors:
+
+```java
+ActorHub hub = new ActorHub(space);
+new MyActor(hub).register();
+```
 
 ### Allowing your own classes as actor payload
 
@@ -78,3 +108,9 @@ SemiSpaceInterface space = SemiSpace.retrieveSpace(JacksonSerializer.allowing("o
 * Use `JacksonSerializer.allowingXml(..)` for XML.
 
 A refused payload is not delivered to the actor. This is logged as an error naming the class.
+
+## Drawing how your project uses the space
+
+[spacedotdoc](skills/spacedotdoc/SKILL.md) is an AI agent skill which draws what passes through the space in your
+project. Copy `skills/spacedotdoc` to your agent's skills, such as `.claude/skills`, and run `/spacedotdoc`. The drawing
+is written to `docs/semispace.svg`, and needs [Graphviz](https://graphviz.org).

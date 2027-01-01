@@ -19,28 +19,26 @@
 package org.semispace.storage.tests;
 
 import module java.base;
-
 import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.DisplayName;
-import org.junit.jupiter.api.Test;
-import org.tabletest.junit.TableTest;
-
-import org.semispace.spi.SerializedObject;
-import org.semispace.spi.SpaceStorage;
-import org.semispace.spi.StorageEvent;
-import org.semispace.spi.StoredEntry;
-
-import static java.util.stream.Collectors.toSet;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.semispace.spi.SerializedObject;
+import org.semispace.spi.SpaceStorage;
+import org.semispace.spi.StorageEvent;
 import static org.semispace.spi.StorageEvent.Kind.AVAILABLE;
 import static org.semispace.spi.StorageEvent.Kind.EXPIRED;
 import static org.semispace.spi.StorageEvent.Kind.RENEWED;
 import static org.semispace.spi.StorageEvent.Kind.TAKEN;
+import org.semispace.spi.StoredEntry;
+import org.tabletest.junit.TableTest;
+
+import static java.util.stream.Collectors.toSet;
 
 /// What every [SpaceStorage] must do. Extend it in a test of the storage.
 public abstract class SpaceStorageContract {
@@ -62,8 +60,6 @@ public abstract class SpaceStorageContract {
 
     private static final int THREADS = 8;
 
-    private static final int QUANTITY = 400;
-
     private final BlockingQueue<StorageEvent> events = new LinkedBlockingQueue<>();
 
     private SpaceStorage storage;
@@ -73,6 +69,11 @@ public abstract class SpaceStorageContract {
 
     /// Move the clock of the storage, or wait if that is not possible.
     protected abstract void letTimePass(Duration duration);
+
+    /// How many entries each thread inserts in the tests of concurrent use. Choose fewer if the storage is slow.
+    protected int entriesPerThread() {
+        return 400;
+    }
 
     @BeforeEach
     void openStorage() {
@@ -248,7 +249,7 @@ public abstract class SpaceStorageContract {
     @Test
     void eachEntryIsTakenOnce() throws Exception {
         var inserted = inParallel(() -> insertMany(LONG)).stream().flatMap(List::stream).toList();
-        assertEquals(THREADS * QUANTITY, idsOf(inserted).size(), "Ids must be unique");
+        assertEquals(THREADS * entriesPerThread(), idsOf(inserted).size(), "Ids must be unique");
 
         var taken = inParallel(this::takeAll).stream().flatMap(List::stream).toList();
 
@@ -264,16 +265,16 @@ public abstract class SpaceStorageContract {
 
         var removed = inParallel(storage::removeExpired);
 
-        assertEquals(QUANTITY, removed.stream().mapToInt(Integer::intValue).sum());
+        assertEquals(entriesPerThread(), removed.stream().mapToInt(Integer::intValue).sum());
         var expired = new ArrayList<Long>();
-        for (int i = 0; i < 2 * QUANTITY; i++) {
+        for (int i = 0; i < 2 * entriesPerThread(); i++) {
             var event = nextEvent();
             if (event.kind() == EXPIRED) {
                 expired.add(event.id());
             }
         }
-        assertEquals(QUANTITY, expired.size());
-        assertEquals(QUANTITY, Set.copyOf(expired).size());
+        assertEquals(entriesPerThread(), expired.size());
+        assertEquals(entriesPerThread(), Set.copyOf(expired).size());
         assertTrue(events.isEmpty(), () -> "Not expected: " + events);
     }
 
@@ -291,7 +292,7 @@ public abstract class SpaceStorageContract {
     }
 
     private List<StoredEntry> insertMany(Duration lease) {
-        return IntStream.range(0, QUANTITY)
+        return IntStream.range(0, entriesPerThread())
             .mapToObj(_ -> storage.insert(GROUP, ANY, CONTENT, lease))
             .toList();
     }

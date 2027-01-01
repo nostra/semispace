@@ -3,7 +3,7 @@
         -----
 
  This is the main module of SemiSpace. You also need a module for serialization, such as
- semispace-serializer-jackson, and a module for storage, such as semispace-storage-memory.
- They are found automatically when they are among your dependencies.
+ semispace-serializer-jackson, and a module for storage, such as semispace-storage-memory
+ or semispace-storage-postgresql. All but semispace-storage-postgresql are found automatically.
 
  

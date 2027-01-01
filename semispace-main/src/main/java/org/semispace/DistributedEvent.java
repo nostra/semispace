@@ -29,8 +29,6 @@ package org.semispace;
 import org.semispace.event.SemiEvent;
 
 import java.util.Map;
-import java.util.Map.Entry;
-import java.util.Set;
 
 
 /**
@@ -40,20 +38,20 @@ public class DistributedEvent {
 
     private String holderClassName;
     private SemiEvent event;
-    private Map<String, String> entrySet;
+    private Map<String, String> searchMap;
 
     public DistributedEvent(String holderClassName, SemiEvent event, Map<String, String> map) {
         this.holderClassName = holderClassName;
         this.event = event;
-        this.entrySet = map;
+        this.searchMap = map;
     }
 
     public SemiEvent getEvent() {
         return this.event;
     }
 
-    public Set<Entry<String, String>> getEntrySet() {
-        return this.entrySet.entrySet();
+    public Map<String, String> getSearchMap() {
+        return this.searchMap;
     }
 
     public String getHolderClassName() {

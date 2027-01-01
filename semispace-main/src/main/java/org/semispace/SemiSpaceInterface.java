@@ -23,6 +23,7 @@
 
 package org.semispace;
 
+import org.jspecify.annotations.Nullable;
 import org.semispace.event.SemiEvent;
 
 /**
@@ -31,55 +32,61 @@ import org.semispace.event.SemiEvent;
 public interface SemiSpaceInterface {
     /**
      * Write object into tuple space, with a lifetime
-     * given in ms.
+     * given in ms. Blocks until the object is written, for up to 10 seconds.
      *
      * @param obj        Object to be written into the space
      * @param durationMs Lifetime in milliseconds of the written object
      * @return the resulting lease
+     * @throws org.semispace.exception.SemiSpaceObjectException If the object could not be written, or if it took too long
      */
     SemiLease write(Object obj, long durationMs);
 
     /**
      * Read an object from the space, which has matching fields (or getters)
-     * with the template
+     * with the template. Blocks until a match is found, for up to timeoutMs.
      *
      * @param template   Object of exactly the same type as what
      *                   is wanted as return value, with zero or more none-null fields or getters.
      * @param timeoutMs  How long you are willing to wait for an answer / match, in milliseconds. If zero or
      *                   negative, the space is searched once.
-     * @return An object when matches the template, or null of none are found.
+     * @return An object which matches the template, or null if none is found, or if the thread is interrupted while waiting.
      */
-    <T> T read(T template, long timeoutMs);
+    <T> @Nullable T read(T template, long timeoutMs);
 
     /**
-     * Same as read, with timeoutMs 0
+     * Same as read, with timeoutMs 0. The space is searched once, without waiting for a match.
      *
+     * @return An object which matches the template, or null if none is found
      * @see #read(Object, long)
      */
-    <T> T readIfExists(T template);
+    <T> @Nullable T readIfExists(T template);
 
     /**
-     * Same as read, except that the object is removed from the space.
+     * Same as read, except that the object is removed from the space. Blocks until a match is found, for up to
+     * timeoutMs.
      *
+     * @return An object which matches the template, or null if none is found, or if the thread is interrupted while waiting.
      * @see #read(Object, long)
      */
-    <T> T take(T template, long timeoutMs);
+    <T> @Nullable T take(T template, long timeoutMs);
 
     /**
-     * Same as take, with timeoutMs 0
+     * Same as take, with timeoutMs 0. The space is searched once, without waiting for a match.
      *
+     * @return An object which matches the template, or null if none is found
      * @see #take(Object, long)
      * @see #read(Object, long)
      */
-    <T> T takeIfExists(T template);
+    <T> @Nullable T takeIfExists(T template);
 
     /**
      * Register a listener for a particular template search. See {@link SemiEventListener} for what it can expect.
      *
      * @param template   Template to be matched.
      * @param listener   Listener to be notified of what happens to elements which match the template
-     * @param durationMs How long this particular listener is valid, in milliseconds.
+     * @param durationMs How long this particular listener is valid, in milliseconds. Must be greater than 0.
      * @return An event registration
+     * @throws org.semispace.exception.SemiSpaceUsageException If durationMs is 0 or negative
      */
     SemiEventRegistration notify(Object template,
                                         SemiEventListener<? extends SemiEvent> listener,

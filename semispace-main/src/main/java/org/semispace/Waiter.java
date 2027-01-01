@@ -20,6 +20,7 @@ package org.semispace;
 
 import module java.base;
 
+import org.semispace.internal.SpaceKey;
 import org.semispace.spi.StorageEvent;
 
 import static org.semispace.spi.StorageEvent.Kind.AVAILABLE;
@@ -27,25 +28,18 @@ import static org.semispace.spi.StorageEvent.Kind.AVAILABLE;
 /// A read or take which waits for a matching element to become available.
 final class Waiter {
 
-    private final String group;
-
-    private final Map<String, String> template;
+    private final SpaceKey spaceKey;
 
     private final Semaphore arrivals = new Semaphore(0);
 
-    Waiter(String group, Map<String, String> template) {
-        this.group = group;
-        this.template = template;
+    Waiter(SpaceKey spaceKey) {
+        this.spaceKey = spaceKey;
     }
 
     void receive(StorageEvent event) {
-        if (event.kind() == AVAILABLE && event.group().equals(group) && matches(event.searchMap())) {
+        if (event.kind() == AVAILABLE && spaceKey.matches(event.group(), event.searchMap())) {
             arrivals.release();
         }
-    }
-
-    private boolean matches(Map<String, String> searchMap) {
-        return searchMap.entrySet().containsAll(template.entrySet());
     }
 
     /// Returns when a matching element has arrived since the last time, or when the time is up. The element may have been

@@ -21,9 +21,8 @@
 package org.semispace;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import org.junit.jupiter.api.Test;
-import org.semispace.actor.ActorManifest;
 import org.semispace.actor.ActorMessage;
 import org.semispace.actor.example.Ping;
 import org.semispace.actor.example.Pong;
@@ -46,30 +45,19 @@ class JacksonSerializerTest {
     private JacksonSerializer jackson = JacksonSerializer.jacksonSerializerFactory(true);
 
     @Test
-    void deserialize() {
-        var serialized = new SerializedObject("org.semispace.actor.ActorManifest", """
-                {"holderId":8,"originatorId":6}
-                """);
-        ActorManifest actorManifest = jackson.deserialize(serialized, ActorManifest.class);
-        assertNotNull( actorManifest );
-    }
-
-    @Test
     void serializeAndDeserialize() {
-        ActorManifest am = new ActorManifest(123L, 456L);
-        ActorManifest read = jackson.deserialize(jackson.serialize(am), ActorManifest.class);
-        assertEquals( am.getHolderId(), read.getHolderId());
-        assertEquals( am.getOriginatorId(), read.getOriginatorId());
+        ActorMessage msg = new ActorMessage(null, null, 2L, 1L, new Pong());
+        ActorMessage read = jackson.deserialize(jackson.serialize(msg), ActorMessage.class);
+        assertEquals(1L, read.originatorId());
+        assertEquals(2L, read.getAddress());
+        assertInstanceOf(Pong.class, read.payload());
     }
 
     @Test
     void actorMessage() {
-        ActorMessage msg = new ActorMessage();
-        msg.setOriginatorId(1L);
-        msg.setAddress(2L);
-        msg.setPayload(new Pong());
+        ActorMessage msg = new ActorMessage(null, null, 2L, 1L, new Pong());
         assertEquals(new SerializedObject("org.semispace.actor.ActorMessage", """
-                {"address":2,"originatorId":1,"payload":["org.semispace.actor.example.Pong",{}]}"""),
+                {"messageId":null,"payloadType":null,"address":2,"originatorId":1,"payload":["org.semispace.actor.example.Pong",{}]}"""),
                 jackson.serialize(msg));
     }
 
@@ -99,11 +87,8 @@ class JacksonSerializerTest {
         pl.add(ping);
         assertEquals("[[\"org.semispace.actor.example.Pong\",{}],[\"org.semispace.actor.example.Ping\",{}]]", MAPPER.writeValueAsString(pl));
 
-        ActorMessage msg = new ActorMessage();
-        msg.setOriginatorId(1L);
-        msg.setAddress(2L);
-        msg.setPayload(new Pong());
+        ActorMessage msg = new ActorMessage(null, null, 2L, 1L, new Pong());
         var str = MAPPER.writeValueAsString(msg);
-        assertEquals("{\"address\":2,\"originatorId\":1,\"payload\":[\"org.semispace.actor.example.Pong\",{}]}", str);
+        assertEquals("{\"messageId\":null,\"payloadType\":null,\"address\":2,\"originatorId\":1,\"payload\":[\"org.semispace.actor.example.Pong\",{}]}", str);
     }
 }

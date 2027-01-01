@@ -18,6 +18,8 @@
 
 /// Contracts between SemiSpace and the modules which provide serialization and storage.
 module org.semispace.spi {
+    requires static org.jspecify;
+
     exports org.semispace.exception;
     exports org.semispace.spi;
 }

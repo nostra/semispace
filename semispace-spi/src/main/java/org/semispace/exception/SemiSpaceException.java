@@ -15,6 +15,8 @@
 
 package org.semispace.exception;
 
+import org.jspecify.annotations.Nullable;
+
 /**
  * Exception thrown by SemiSpace
  */
@@ -23,7 +25,7 @@ public class SemiSpaceException extends RuntimeException {
         super(message);
     }
 
-    public SemiSpaceException(String message, Throwable cause) {
+    public SemiSpaceException(String message, @Nullable Throwable cause) {
         super(message, cause);
     }
 }

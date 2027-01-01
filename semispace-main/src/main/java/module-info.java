@@ -3,6 +3,7 @@ import org.semispace.spi.SpaceStorage;
 
 module org.semispace {
     requires static java.desktop;
+    requires static org.jspecify;
 
     requires transitive org.semispace.spi;
     requires org.slf4j;

@@ -22,26 +22,22 @@ import org.slf4j.LoggerFactory;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.LinkedBlockingQueue;
 
-/**
- *
- */
+/// Tracks outstanding tuples and records duplicate writes or unexpected takes.
 public class Storage {
     private static final Logger log = LoggerFactory.getLogger(Storage.class);
     private static final Storage instance = new Storage();
     private final StringBuilder errors = new StringBuilder();
 
-    private final ConcurrentHashMap<String, Item> items = new ConcurrentHashMap<String, Item>();
-    private final LinkedBlockingQueue<String> writers = new LinkedBlockingQueue<String>();
+    private final ConcurrentHashMap<String, Item> items = new ConcurrentHashMap<>();
+    private final LinkedBlockingQueue<String> writers = new LinkedBlockingQueue<>();
 
     public static Storage getInstance() {
         return instance;
     }
 
     public synchronized String addWriter() {
-        String writer = null;
-
         int wid = writers.size() + 1;
-        writer = String.valueOf(wid);
+        String writer = String.valueOf(wid);
         writers.add(writer);
 
         return writer;
@@ -50,13 +46,13 @@ public class Storage {
     public synchronized void addItem(Item item) {
         Item old = items.put(item.getValue(), item);
         if (old != null) {
-            errors.append("Item " + item.getValue() + " was already in the map\n");
+            errors.append("Item ").append(item.getValue()).append(" was already in the map\n");
         }
     }
 
     public synchronized void removeItem(Item item) {
         if (!items.remove(item.getValue(), item)) {
-            errors.append("Item removal failed: " + item.getValue() + "\n");
+            errors.append("Item removal failed: ").append(item.getValue()).append("\n");
         }
     }
 

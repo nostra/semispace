@@ -49,11 +49,13 @@ import org.slf4j.LoggerFactory;
 @TestInstance(Lifecycle.PER_CLASS)
 public class ActorTest {
     private SemiSpace space;
+    private ActorHub hub;
     private Logger log = LoggerFactory.getLogger(ActorTest.class);
 
     @BeforeAll
     public void setUp() {
         space = (SemiSpace) SemiSpace.retrieveSpace();
+        hub = new ActorHub(space);
     }
 
     /**
@@ -62,11 +64,8 @@ public class ActorTest {
      */
     @Test
     public void testGiveAndTake() {
-        ActorMessage template = new ActorMessage();
-        template.setAddress(Long.valueOf(8));
-        //template.setOriginatorId(Long.valueOf(111118));
-        ActorMessage msg = new ActorMessage();
-        msg.setAddress(Long.valueOf(7));
+        ActorMessage template = ActorMessage.withAddress(8L);
+        ActorMessage msg = ActorMessage.withAddress(7L);
 
         assertNull(space.takeIfExists(msg));
         assertNull(space.takeIfExists(template));
@@ -83,8 +82,8 @@ public class ActorTest {
     @Test
     public void testSimpleActor() {
         int listenerNum = space.numberOfNumberOfListeners();
-        PingActor pingActor = new PingActor(10, space);
-        PongActor pongActor = new PongActor(space);
+        PingActor pingActor = new PingActor(10, hub);
+        PongActor pongActor = new PongActor(hub);
         assertEquals(listenerNum + 4, space.numberOfNumberOfListeners());
         pingActor.fireItUp();
         Await.until("actors to unregister", () -> space.numberOfNumberOfListeners() == listenerNum);
@@ -95,8 +94,8 @@ public class ActorTest {
     @Test
     public void testManyCallsForActor() {
         int listenerNum = space.numberOfNumberOfListeners();
-        PingActor pingActor = new PingActor(2000, space);
-        PongActor pongActor = new PongActor(space);
+        PingActor pingActor = new PingActor(2000, hub);
+        PongActor pongActor = new PongActor(hub);
         assertEquals(listenerNum + 4, space.numberOfNumberOfListeners());
         pingActor.fireItUp();
         Await.until("actors to unregister", () -> space.numberOfNumberOfListeners() == listenerNum);
