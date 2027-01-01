@@ -11,6 +11,8 @@
 *----------------------------------+------------+
 | New module semispace-storage-postgresql | Servers can share a space through PostgreSQL |
 *----------------------------------+------------+
+| SemiSpace.notify with a map | Removed. Use notify with a template |
+*----------------------------------+------------+
 
 2.1.0
 

@@ -45,18 +45,12 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.io.Serializable;
-import java.lang.reflect.Field;
-import java.lang.reflect.InvocationTargetException;
-import java.lang.reflect.Method;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
-import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Map.Entry;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.ServiceLoader;
@@ -82,15 +76,6 @@ public class SemiSpace implements SemiSpaceInterface {
      */
     public static final long ONE_DAY = 86_400_000L;
     private static final Logger log = LoggerFactory.getLogger(SemiSpace.class);
-    /**
-     * Thread safe cache, which does not prevent classes from being unloaded.
-     */
-    private static final ClassValue<Field[]> PUBLIC_FIELDS = new ClassValue<>() {
-        @Override
-        protected Field[] computeValue(Class<?> type) {
-            return type.getFields();
-        }
-    };
     /**
      * How often a waiting read or take searches without being told to, in case an event was lost.
      */
@@ -214,27 +199,13 @@ public class SemiSpace implements SemiSpaceInterface {
     public SemiEventRegistration notify(Object tmpl, SemiEventListener listener, long durationMs) {
         Objects.requireNonNull(tmpl, "Template cannot be null");
         Objects.requireNonNull(listener, "Listener cannot be null");
-        Map<String, String> searchProps = retrievePropertiesFromObject(tmpl);
-        return notify(searchProps, listener, durationMs);
-    }
-
-    /**
-     * Basically the same as the notify method demanded by the interface, except that it accepts search properties
-     * directly. Used from the web services class. None of the parameters can be null
-     *
-     * @return a registration object
-     * @throws org.semispace.exception.SemiSpaceException if trouble
-     */
-    public SemiEventRegistration notify(Map<String, String> searchProps, SemiEventListener<SemiEvent> listener, long durationMs) {
-        Objects.requireNonNull(listener, "Listener cannot be null");
-        Objects.requireNonNull(searchProps, "Search properties cannot be null");
 
         if (durationMs <= 0) {
             throw new SemiSpaceUsageException("Duration must be greater than 0. It was " + durationMs);
         }
 
         ListenerHolder holder = new ListenerHolder(listenerId.incrementAndGet(), listener, timeAfter(durationMs),
-                searchProps);
+                SpaceKey.of(tmpl));
         if (listeners.putIfAbsent(Long.valueOf(holder.getId()), holder) != null) {
             throw new SemiSpaceInternalException("Internal assertion error. Listener map already had element with id " + holder.getId());
         }
@@ -261,7 +232,7 @@ public class SemiSpace implements SemiSpaceInterface {
 
                 cancelListener(listener);
 
-            } else if (hasSubSet(distributedEvent.getEntrySet(), listener.getSearchMap())) {
+            } else if (listener.matches(distributedEvent)) {
                 SemiEventListener notifyMe = listener.getListener();
                 toNotify.add(notifyMe);
             }
@@ -320,10 +291,9 @@ public class SemiSpace implements SemiSpaceInterface {
 
     private SemiLease writeInternally(Object entry, long durationMs) {
         Objects.requireNonNull(entry, "Entry cannot be null");
-        String entryClassName = entry.getClass().getName();
         SerializedObject content = serializer.serialize(entry);
-        Map<String, String> searchMap = retrievePropertiesFromObject(entry);
-        StoredEntry stored = storage.insert(entryClassName, searchMap, content, Duration.ofMillis(durationMs));
+        SpaceKey searchable = SpaceKey.of(entry);
+        StoredEntry stored = storage.insert(searchable.group(), searchable.properties(), content, Duration.ofMillis(durationMs));
         statistics.increaseWrite();
         return new ElementLease(stored.id(), this);
     }
@@ -353,7 +323,7 @@ public class SemiSpace implements SemiSpaceInterface {
     @Override
     public <T> T read(T tmpl, long timeoutMs) {
         Objects.requireNonNull(tmpl, "Template cannot be null");
-        SerializedObject found = findOrWaitLeaseForTemplate(retrievePropertiesFromObject(tmpl), timeoutMs, false);
+        SerializedObject found = findOrWaitLeaseForTemplate(SpaceKey.of(tmpl), timeoutMs, false);
         return deserialize(found, tmpl);
     }
 
@@ -370,10 +340,10 @@ public class SemiSpace implements SemiSpaceInterface {
      * @param isToTakeTheLease true if the element shall be marked as taken.
      * @return Serialized version of data, if found, or null
      */
-    private SerializedObject findOrWaitLeaseForTemplate(Map<String, String> templateSet, long timeoutMs, boolean isToTakeTheLease) {
+    private SerializedObject findOrWaitLeaseForTemplate(SpaceKey spaceKey, long timeoutMs, boolean isToTakeTheLease) {
         // Not measured with the clock used for leases, as that may be adjusted while waiting
         final long start = System.nanoTime();
-        final Waiter waiter = new Waiter(templateSet.get("class"), templateSet);
+        final Waiter waiter = new Waiter(spaceKey);
         // Before the first search, in order to not miss an element written just after it
         waiters.add(waiter);
         if (isToTakeTheLease) {
@@ -382,11 +352,11 @@ public class SemiSpace implements SemiSpaceInterface {
             statistics.increaseBlockingRead();
         }
         try {
-            SerializedObject found = findLeaseForTemplate(templateSet, isToTakeTheLease);
+            SerializedObject found = findLeaseForTemplate(spaceKey, isToTakeTheLease);
             long remainingMs = timeoutMs;
             while (found == null && remainingMs > 0) {
                 waiter.await(Math.min(remainingMs, FALLBACK_SEARCH_MS));
-                found = findLeaseForTemplate(templateSet, isToTakeTheLease);
+                found = findLeaseForTemplate(spaceKey, isToTakeTheLease);
                 remainingMs = timeoutMs - elapsedMsSince(start);
             }
             return found;
@@ -412,16 +382,13 @@ public class SemiSpace implements SemiSpaceInterface {
     /**
      * @return Serialized version of found object
      */
-    private SerializedObject findLeaseForTemplate(Map<String, String> templateSet, boolean isToTakeTheLease) {
-        if (templateSet.get("class") == null) {
-            throw new SemiSpaceObjectException("Did not expect classname to be null");
-        }
+    private SerializedObject findLeaseForTemplate(SpaceKey spaceKey, boolean isToTakeTheLease) {
         Optional<StoredEntry> found;
         if (isToTakeTheLease) {
-            found = storage.take(templateSet.get("class"), templateSet);
+            found = storage.take(spaceKey.group(), spaceKey.properties());
             found.ifPresentOrElse(_ -> statistics.increaseTake(), statistics::increaseMissedTake);
         } else {
-            found = storage.find(templateSet.get("class"), templateSet);
+            found = storage.find(spaceKey.group(), spaceKey.properties());
             found.ifPresentOrElse(_ -> statistics.increaseRead(), statistics::increaseMissedRead);
         }
         return found.map(StoredEntry::content).orElse(null);
@@ -435,18 +402,10 @@ public class SemiSpace implements SemiSpaceInterface {
         return storage.findById(id);
     }
 
-    private boolean hasSubSet(Set<Entry<String, String>> containerEntrySet, Map<String, String> templateSubSet) {
-        if (templateSubSet == null) {
-            throw new SemiSpaceUsageException("Did not expect template sub set to be null");
-        }
-        Set<Entry<String, String>> templateEntrySet = templateSubSet.entrySet();
-        return containerEntrySet.containsAll(templateEntrySet);
-    }
-
     @Override
     public <T> T take(T tmpl, long timeoutMs) {
         Objects.requireNonNull(tmpl, "Template cannot be null");
-        SerializedObject found = findOrWaitLeaseForTemplate(retrievePropertiesFromObject(tmpl), timeoutMs, true);
+        SerializedObject found = findOrWaitLeaseForTemplate(SpaceKey.of(tmpl), timeoutMs, true);
         return deserialize(found, tmpl);
     }
 
@@ -454,83 +413,6 @@ public class SemiSpace implements SemiSpaceInterface {
     public <T> T takeIfExists(T tmpl) {
         Objects.requireNonNull(tmpl, "Template cannot be null");
         return take(tmpl, 0);
-    }
-
-    /**
-     * Protected for the benefit of junit test(s)
-     *
-     * @param examine Non-null object
-     */
-    protected Map<String, String> retrievePropertiesFromObject(Object examine) {
-        Map<String, String> map = fillMapWithPublicFields(examine);
-        addGettersToMap(examine, map);
-        // TODO : Delete (probably)
-        /*
-        if (!map.getOrDefault("class", "").startsWith("class ")) {
-            // Workaround to make jackson serializer compatible with xstream same.
-            map.put("class", "class "+examine.getClass().toString());
-        }*/
-
-        // Need to rename class entry in order to separate on class elements.
-        String className = map.remove("class");
-        map.put("class", className.substring("class ".length()));
-        return map;
-    }
-
-    /**
-     * Add an objects getter names and values in a map. Note that all values are converted to strings.
-     */
-    private void addGettersToMap(Object examine, Map<String, String> map) {
-        final Set<String> getters = new HashSet<String>();
-        final Method[] methods = examine.getClass().getMethods();
-        final Map<String, Method> keyedMethod = new HashMap<String, Method>();
-        final Map<String, String> keyedMethodName = new HashMap<String, String>();
-        for (Method method : methods) {
-            final String name = method.getName();
-            if (method.getParameterCount() == 0 && name.startsWith("get") && name.length() > 3) {
-                // Equalize key to [get][set][X]xx
-                String normalized = name.substring(3, 4).toLowerCase() + name.substring(4);
-                getters.add(normalized);
-                keyedMethod.put(name, method);
-                keyedMethodName.put(normalized, name);
-                //log.info("Got name "+name+" which was normalized to "+normalized);
-            }
-        }
-        for (String name : getters) {
-            try {
-                Object value = keyedMethod.get(keyedMethodName.get(name)).invoke(examine, null);
-                //log.info(">> want to insert "+name+"="+value);
-                if (value != null) {
-                    map.put(name, "" + value);
-                }
-            } catch (IllegalAccessException e) {
-                log.error("Could not access method g" + name + ". Got (masked exception) " + e.getMessage());
-            } catch (InvocationTargetException e) {
-                log.error("Could not access method g" + name + ". Got (masked exception) " + e.getMessage());
-            }
-        }
-    }
-
-    /**
-     * Create a map and fill it with the public fields from the object, which
-     * is the JavaSpace manner.
-     */
-    private Map<String, String> fillMapWithPublicFields(Object examine) {
-        Field[] fields = PUBLIC_FIELDS.get(examine.getClass());
-        Map<String, String> map = new HashMap<>();
-        for (Field field : fields) {
-            try {
-                String name = field.getName();
-                Object value = field.get(examine);
-
-                if (value != null) {
-                    map.put(name, "" + value);
-                }
-            } catch (IllegalAccessException e) {
-                log.warn("Introspection gave exception - which is not re-thrown.", e);
-            }
-        }
-        return map;
     }
 
     /**

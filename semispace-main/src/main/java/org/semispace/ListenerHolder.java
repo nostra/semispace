@@ -24,8 +24,6 @@ package org.semispace;
 
 import org.semispace.event.SemiEvent;
 
-import java.util.Map;
-
 /**
  * Holds a reference to the listener, including how long it shall live.
  */
@@ -37,12 +35,12 @@ public class ListenerHolder {
     private volatile long liveUntil;
     private final long id;
     private final SemiEventListener<SemiEvent> listener;
-    private final Map<String, String> searchMap;
+    private final SpaceKey spaceKey;
 
-    public ListenerHolder(long id, SemiEventListener<SemiEvent> listener, long liveUntil, Map<String, String> map) {
+    ListenerHolder(long id, SemiEventListener<SemiEvent> listener, long liveUntil, SpaceKey spaceKey) {
         this.listener = listener;
         this.liveUntil = liveUntil;
-        this.searchMap = map;
+        this.spaceKey = spaceKey;
         this.id = id;
     }
 
@@ -54,8 +52,8 @@ public class ListenerHolder {
         return this.liveUntil;
     }
 
-    public Map<String, String> getSearchMap() {
-        return this.searchMap;
+    boolean matches(DistributedEvent event) {
+        return spaceKey.matches(event.getHolderClassName(), event.getSearchMap());
     }
 
     public long getId() {

@@ -41,6 +41,7 @@ import org.semispace.event.SemiEvent;
 import org.semispace.exception.SemiSpaceUsageException;
 import org.semispace.spi.StoredEntry;
 
+import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -135,10 +136,21 @@ public class SemiSpaceTest {
         AlternateHolder holder = new AlternateHolder();
         holder.fieldA = "x";
         holder.fieldB = "y";
-        Map<String, String> props = space.retrievePropertiesFromObject(holder);
-        assertEquals(3, props.size());
-        assertNotNull(props.get("class"));
-        assertEquals(holder.getClass().getName(), props.get("class"));
+        Map<String, String> props = SpaceKey.of(holder).properties();
+        assertEquals(Map.of("fieldA", "x", "fieldB", "y"), props);
+    }
+
+    @Test
+    public void testListenerIsOnlyNotifiedAboutItsOwnClass() {
+        SemiSpace ownSpace = ClockAdmin.spaceWith(Clock.systemUTC());
+        AtomicInteger notified = new AtomicInteger();
+        ownSpace.notify(new AlternateHolder(), _ -> notified.incrementAndGet(), SemiSpace.ONE_DAY);
+
+        ownSpace.write(new AlternateButEqual(), 10_000);
+        ownSpace.write(alternateHolder("x"), 10_000);
+
+        ownSpace.getAdmin().getThreadPool().close();
+        assertEquals(1, notified.get());
     }
 
     /**
@@ -479,7 +491,7 @@ public class SemiSpaceTest {
 
     @Test
     public void testOnlyRealGettersAreSearchable() {
-        Map<String, String> properties = space.retrievePropertiesFromObject(new UnusualGetters());
+        Map<String, String> properties = SpaceKey.of(new UnusualGetters()).properties();
         assertEquals("plain", properties.get("name"));
         assertFalse(properties.containsKey("label"), "Method needs a parameter, and is not a getter.");
     }
@@ -521,7 +533,6 @@ public class SemiSpaceTest {
         final int threads = 16;
         final int perThread = 2000;
         final int listenersBefore = space.getStatistics().getNumberOfListeners();
-        final Map<String, String> searchProps = Map.of("class", "testConcurrentNotifyGivesUniqueIds");
         final SemiEventListener<SemiEvent> listener = event -> { };
         final CountDownLatch start = new CountDownLatch(1);
         final List<Future<List<SemiEventRegistration>>> futures = new ArrayList<>();
@@ -534,7 +545,7 @@ public class SemiSpaceTest {
                     List<SemiEventRegistration> registered = new ArrayList<>();
                     start.await();
                     for (int j = 0; j < perThread; j++) {
-                        registered.add(space.notify(searchProps, listener, SemiSpace.ONE_DAY));
+                        registered.add(space.notify(new AlternateHolder(), listener, SemiSpace.ONE_DAY));
                     }
                     return registered;
                 }));

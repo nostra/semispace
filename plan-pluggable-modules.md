@@ -312,8 +312,7 @@ Decided:
    storage object for each space, so that they only have the database in common.
 3. Measured with 20 000 elements, 8 threads, and the database in Docker on an M1 without waiting for the disk: about 4600
    writes, 7900 reads and 4000 takes per second. A `take` waiting in another space gets a new element after 3 ms.
-4. `SemiSpace` puts `class` in the search map, although it is also the group. This makes searches about 10 % slower, and is
-   left as it is.
+4. `class` is no longer in the search map, as it is also the group. Searches were about 10 % slower with it.
 
 ### F4. Documentation
 
