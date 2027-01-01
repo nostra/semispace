@@ -26,8 +26,8 @@
 
 package org.semispace.actor.example;
 
-import org.semispace.SemiSpaceInterface;
 import org.semispace.actor.Actor;
+import org.semispace.actor.ActorHub;
 import org.semispace.actor.ActorMessage;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -40,8 +40,9 @@ public class PongActor extends Actor {
         return pongCount;
     }
 
-    public PongActor(SemiSpaceInterface space) {
-        register(space);
+    public PongActor(ActorHub hub) {
+        super(hub);
+        register();
     }
 
     @Override
@@ -55,16 +56,14 @@ public class PongActor extends Actor {
                 System.out.println("Pong: ping " + pongCount);
             }
             pongCount++;
-            //log.debug("Sending pong (from "+getActorId()+") to actor "+msg.getOriginatorId());
-            send(msg.getOriginatorId(), new Pong());
+            //log.debug("Sending pong (from "+getActorId()+") to actor "+msg.originatorId());
+            send(msg.originatorId(), new Pong());
 
         } else if (msg.isOfType(Stop.class)) {
             System.out.println("Pong stopped");
             unregister();
-//            SemiSpaceAdmin admin  = (SemiSpaceAdmin) ((SemiSpace)SemiSpace.retrieveSpace()).getAdmin();
-//            admin.shutdownAndAwaitTermination();
         } else {
-            throw new RuntimeException("Ops. Did not expect messages of unexpected type. Got " + msg.getPayload().getClass().getName());
+            throw new RuntimeException("Ops. Did not expect messages of unexpected type. Got " + msg.payload().getClass().getName());
         }
     }
 

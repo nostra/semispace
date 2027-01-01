@@ -1,0 +1,47 @@
+        -----
+        semispace-storage-postgresql
+        -----
+
+ Keeps the elements in PostgreSQL. Servers with the same database share the same space.
+
+Getting started
+
+  [[1]] Add semispace-storage-postgresql and semispace-serializer-jackson as dependencies.
+
+  [[2]] Run META-INF/semispace/postgresql.sql from the jar. It can be run several times.
+
+  [[3]] Supply the storage when you first retrieve the space:
+
++--
+SemiSpaceInterface space = SemiSpace.retrieveSpace(new JacksonSerializer(), new PostgresqlStorage(dataSource));
++--
+
+  []
+
+The data source
+
+  * Use a connection pool. One connection is kept for events.
+
+  * PgBouncer must be in session mode, as events do not arrive in transaction mode.
+
+  * Each schema with the table is a separate space.
+
+  []
+
+What to be aware of
+
+  * Elements <<survive a restart>>. Take care when you rename classes and fields.
+
+  * Leases follow the <<clock of the database>>.
+
+  * Only <<JSON>> is supported, and texts cannot contain the null character (U+0000).
+
+  * Listeners <<miss events>> while the connection is broken. It is replaced automatically.
+
+  * All operations fail with a SemiSpaceException while the database is down, also a read or take which is waiting.
+
+  * Writes, takes and renewals are committed <<one at a time>>, which limits the throughput.
+
+  * Searches can be slow for a minute after many writes to an empty table. ANALYZE semispace_entry helps at once.
+
+  []

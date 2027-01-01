@@ -26,55 +26,87 @@
 
 package org.semispace.actor;
 
+import org.jspecify.annotations.NullUnmarked;
+import org.jspecify.annotations.Nullable;
 
-public class ActorMessage {
-    private Long originatorId;
-    private Long address;
-    private Object payload;
+import java.util.UUID;
 
+/**
+ * What an actor sends to another. Sent either to an address, or to those who want the type of payload.
+ * <p>
+ * The space only searches what has a getter. The payload has none, as it can be large.
+ * <p>
+ * A message from an actor always has an originatorId and a payload. They are only null in the templates which
+ * {@link ActorHub} searches with. Therefore the record is {@link NullUnmarked}, so that those who receive a message are
+ * not warned about them.
+ *
+ * @param messageId    Identifies a message without an address, so that it is taken by one actor only
+ * @param payloadType  Class name of the payload, when the message has no address
+ * @param address      The actor which shall have the message, if it is sent to one in particular
+ * @param originatorId Sender of the message, which is who to reply to
+ * @param payload      What is sent
+ */
+@NullUnmarked
+public record ActorMessage(
+    @Nullable String messageId,
+    @Nullable String payloadType,
+    @Nullable Long address,
+    Long originatorId,
+    Object payload
+) {
 
     /**
-     * The payload of this message
+     * To actors with a template which matches the payload.
      */
-    public Object getPayload() {
-        return payload;
-    }
-
-    public void setPayload(Object payload) {
-        this.payload = payload;
+    static ActorMessage ofPayload(Long originatorId, Object payload) {
+        return new ActorMessage(UUID.randomUUID().toString(), payload.getClass().getName(), null, originatorId, payload);
     }
 
     /**
-     * The destination actor for the message. Should <b>not</b> be used
-     * for purposes outside the framework. This method is public in
-     * order to get the space to pick it up.
+     * To one particular actor.
      */
-    public Long getAddress() {
+    static ActorMessage toAddress(Long address, Long originatorId, Object payload) {
+        return new ActorMessage(null, null, address, originatorId, payload);
+    }
+
+    static ActorMessage withMessageId(String messageId) {
+        return new ActorMessage(messageId, null, null, null, null);
+    }
+
+    static ActorMessage withPayloadType(String payloadType) {
+        return new ActorMessage(null, payloadType, null, null, null);
+    }
+
+    static ActorMessage withAddress(Long address) {
+        return new ActorMessage(null, null, address, null, null);
+    }
+
+    /**
+     * Makes it searchable.
+     */
+    public @Nullable String getMessageId() {
+        return messageId;
+    }
+
+    /**
+     * Makes it searchable.
+     */
+    @SuppressWarnings("unused")
+    public @Nullable String getPayloadType() {
+        return payloadType;
+    }
+
+    /**
+     * Makes it searchable.
+     */
+    public @Nullable Long getAddress() {
         return address;
-    }
-
-    /**
-     * Sender of the message. This is the value you would use
-     * to reply to when using the space.
-     */
-    public Long getOriginatorId() {
-        return originatorId;
-    }
-
-    public void setOriginatorId(Long originatorId) {
-        this.originatorId = originatorId;
     }
 
     /**
      * Use this method to figure out if the payload is of a certain type.
      */
     public boolean isOfType(Class<?> clazz) {
-        return payload.getClass().isAssignableFrom(clazz);
+        return clazz.isInstance(payload);
     }
-
-    public void setAddress(Long whichActorToSendTo) {
-        address = whichActorToSendTo;
-    }
-
-
 }

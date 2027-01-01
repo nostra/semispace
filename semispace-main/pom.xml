@@ -22,7 +22,7 @@
     <parent>
         <groupId>org.semispace</groupId>
         <artifactId>semispace</artifactId>
-        <version>2.1.1-SNAPSHOT</version>
+        <version>2.2.0-SNAPSHOT</version>
         <relativePath>../pom.xml</relativePath>
     </parent>
     <modelVersion>4.0.0</modelVersion>
@@ -57,12 +57,11 @@
             <optional>true</optional>
         </dependency>
 
-        <!--    I probably would like this in a separate module
-                <dependency>
-                    <groupId>org.jspecify</groupId>
-                    <artifactId>jspecify</artifactId>
-                </dependency>
-        -->
+        <dependency>
+            <groupId>org.jspecify</groupId>
+            <artifactId>jspecify</artifactId>
+            <scope>provided</scope>
+        </dependency>
 
         <dependency>
             <groupId>org.semispace</groupId>
@@ -75,6 +74,25 @@
             <groupId>org.semispace</groupId>
             <artifactId>semispace-storage-memory</artifactId>
             <version>${project.version}</version>
+            <scope>test</scope>
+        </dependency>
+
+        <dependency>
+            <groupId>org.semispace</groupId>
+            <artifactId>semispace-storage-postgresql</artifactId>
+            <version>${project.version}</version>
+            <scope>test</scope>
+        </dependency>
+
+        <dependency>
+            <groupId>org.testcontainers</groupId>
+            <artifactId>testcontainers-postgresql</artifactId>
+            <scope>test</scope>
+        </dependency>
+
+        <dependency>
+            <groupId>com.zaxxer</groupId>
+            <artifactId>HikariCP</artifactId>
             <scope>test</scope>
         </dependency>
 
@@ -118,6 +136,20 @@
                     <source>${java.compiler.version}</source>
                     <target>${java.compiler.version}</target>
                 </configuration>
+                <executions>
+                    <execution>
+                        <!-- Tests use a database, which the module itself knows nothing about -->
+                        <id>default-testCompile</id>
+                        <configuration>
+                            <compilerArgs>
+                                <arg>--add-modules</arg>
+                                <arg>java.sql</arg>
+                                <arg>--add-reads</arg>
+                                <arg>org.semispace=java.sql</arg>
+                            </compilerArgs>
+                        </configuration>
+                    </execution>
+                </executions>
             </plugin>
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
@@ -131,6 +163,8 @@
                         --add-opens org.semispace/org.semispace.take=tools.jackson.databind
                         --add-opens org.semispace/org.semispace=org.junit.platform.commons
                         --add-opens org.semispace/org.semispace=tools.jackson.databind
+                        --add-modules java.sql
+                        --add-reads org.semispace=java.sql
                         --add-reads org.semispace=org.junit.jupiter.api
                         --add-reads org.semispace=org.semispace.storage.memory,org.semispace.serializer.jackson,tools.jackson.core,tools.jackson.databind
                     </argLine>
@@ -138,22 +172,4 @@
             </plugin>
         </plugins>
     </build>
-
-    <reporting>
-        <plugins>
-            <plugin>
-                <groupId>org.apache.maven.plugins</groupId>
-                <artifactId>maven-javadoc-plugin</artifactId>
-                <reportSets>
-                    <!-- Only here: the report fails in modules where no test class is public -->
-                    <reportSet>
-                        <id>tests</id>
-                        <reports>
-                            <report>test-javadoc</report>
-                        </reports>
-                    </reportSet>
-                </reportSets>
-            </plugin>
-        </plugins>
-    </reporting>
 </project>

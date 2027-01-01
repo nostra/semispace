@@ -23,6 +23,7 @@ package org.semispace.actor.fanout;
 import module java.base;
 
 import org.semispace.actor.Actor;
+import org.semispace.actor.ActorHub;
 import org.semispace.actor.ActorMessage;
 
 /// Receives the alerts sent to its address. No templates are needed, as an actor always listens to its own address.
@@ -33,7 +34,8 @@ public class FanoutTestListener extends Actor {
 
     private final CountDownLatch deliveries;
 
-    public FanoutTestListener(CountDownLatch deliveries) {
+    public FanoutTestListener(ActorHub hub, CountDownLatch deliveries) {
+        super(hub);
         this.deliveries = Objects.requireNonNull(deliveries, "deliveries");
     }
 
@@ -44,8 +46,8 @@ public class FanoutTestListener extends Actor {
 
     @Override
     public void receive(ActorMessage msg) {
-        if (!(msg.getPayload() instanceof FanoutTestAlert alert)) {
-            throw new IllegalArgumentException("Expected an alert, but got " + msg.getPayload());
+        if (!(msg.payload() instanceof FanoutTestAlert alert)) {
+            throw new IllegalArgumentException("Expected an alert, but got " + msg.payload());
         }
         received.add(alert);
         deliveries.countDown();

@@ -35,7 +35,7 @@ public final class ClockAdmin implements SemiSpaceAdminInterface {
     }
 
     /// Spaces with the same storage act as one distributed space, where each has an admin of its own.
-    static SemiSpace spaceWith(Clock clock, SpaceStorage storage) {
+    public static SemiSpace spaceWith(Clock clock, SpaceStorage storage) {
         return new SemiSpace(new JacksonSerializer(), new ClockAdmin(clock), storage);
     }
 

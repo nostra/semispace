@@ -27,8 +27,7 @@
 package org.semispace.actor.example;
 
 import org.semispace.SemiSpace;
-import org.semispace.SemiSpaceInterface;
-import org.semispace.actor.Actor;
+import org.semispace.actor.ActorHub;
 
 public class ExampleOfActor {
 
@@ -40,11 +39,10 @@ public class ExampleOfActor {
     }
 
     private void doMojo() {
-        SemiSpaceInterface space = SemiSpace.retrieveSpace();
-        Actor pong = new PongActor(space);
-        pong.register(space);
+        ActorHub hub = new ActorHub(SemiSpace.retrieveSpace());
+        new PongActor(hub);
 
-        PingActor ping = new PingActor(10000, space);
+        PingActor ping = new PingActor(10000, hub);
 
         ping.fireItUp();
     }

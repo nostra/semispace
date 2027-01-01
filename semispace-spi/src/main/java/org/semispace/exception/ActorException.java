@@ -15,6 +15,8 @@
 
 package org.semispace.exception;
 
+import org.jspecify.annotations.Nullable;
+
 /**
  * Problem occurred within the actor framework.
  */
@@ -23,7 +25,7 @@ public class ActorException extends SemiSpaceException {
         super(message);
     }
 
-    public ActorException(String message, Exception e) {
+    public ActorException(String message, @Nullable Exception e) {
         super(message, e);
     }
 }

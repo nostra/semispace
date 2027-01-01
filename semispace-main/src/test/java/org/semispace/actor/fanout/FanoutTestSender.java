@@ -23,6 +23,7 @@ package org.semispace.actor.fanout;
 import module java.base;
 
 import org.semispace.actor.Actor;
+import org.semispace.actor.ActorHub;
 import org.semispace.actor.ActorMessage;
 
 /// Publishes alerts to the actors that have asked for them with a [FanoutTestSubscribe] message.
@@ -33,7 +34,8 @@ public class FanoutTestSender extends Actor {
 
     private final CountDownLatch subscriptions;
 
-    public FanoutTestSender(CountDownLatch subscriptions) {
+    public FanoutTestSender(ActorHub hub, CountDownLatch subscriptions) {
+        super(hub);
         this.subscriptions = Objects.requireNonNull(subscriptions, "subscriptions");
     }
 
@@ -48,10 +50,10 @@ public class FanoutTestSender extends Actor {
 
     @Override
     public void receive(ActorMessage msg) {
-        if (!(msg.getPayload() instanceof FanoutTestSubscribe)) {
-            throw new IllegalArgumentException("Expected a subscription, but got " + msg.getPayload());
+        if (!(msg.payload() instanceof FanoutTestSubscribe)) {
+            throw new IllegalArgumentException("Expected a subscription, but got " + msg.payload());
         }
-        subscribers.add(msg.getOriginatorId());
+        subscribers.add(msg.originatorId());
         subscriptions.countDown();
     }
 }

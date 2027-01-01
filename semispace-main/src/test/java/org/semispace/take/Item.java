@@ -16,9 +16,11 @@
 
 package org.semispace.take;
 
-/**
- * @see org.semispace.take.TakeUniquenessTest
- */
+import java.util.Objects;
+
+/// Tuple that writers add and readers take in the concurrent uniqueness test.
+///
+/// @see TakeUniquenessTest
 public class Item {
     private String writer;
     private String value;
@@ -66,16 +68,13 @@ public class Item {
             return false;
         }
         final Item other = (Item) obj;
-        if ((this.writer == null) ? (other.writer != null) : !this.writer.equals(other.writer)) {
+        if (!Objects.equals(this.writer, other.writer)) {
             return false;
         }
-        if ((this.value == null) ? (other.value != null) : !this.value.equals(other.value)) {
+        if (!Objects.equals(this.value, other.value)) {
             return false;
         }
-        if (this.timestamp != other.timestamp && (this.timestamp == null || !this.timestamp.equals(other.timestamp))) {
-            return false;
-        }
-        return true;
+        return this.timestamp == other.timestamp || (this.timestamp != null && this.timestamp.equals(other.timestamp));
     }
 
     @Override

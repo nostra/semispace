@@ -85,7 +85,7 @@ public class WriteEnumToSpaceTest {
         }
     }
 
-    private static class EnumHolder {
+    public static class EnumHolder {
         private ToCheckEnum toCheckEnum;
 
         public EnumHolder() {
