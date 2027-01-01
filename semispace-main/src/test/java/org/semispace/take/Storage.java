@@ -22,9 +22,7 @@ import org.slf4j.LoggerFactory;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.LinkedBlockingQueue;
 
-/**
- *
- */
+/// Tracks outstanding tuples and records duplicate writes or unexpected takes.
 public class Storage {
     private static final Logger log = LoggerFactory.getLogger(Storage.class);
     private static final Storage instance = new Storage();

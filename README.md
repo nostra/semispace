@@ -34,17 +34,17 @@ keeps the elements in memory:
         <dependency>
             <groupId>org.semispace</groupId>
             <artifactId>semispace-main</artifactId>
-            <version>2.1.0</version>
+            <version>2.2.0</version>
         </dependency>
         <dependency>
             <groupId>org.semispace</groupId>
             <artifactId>semispace-serializer-jackson</artifactId>
-            <version>2.1.0</version>
+            <version>2.2.0</version>
         </dependency>
         <dependency>
             <groupId>org.semispace</groupId>
             <artifactId>semispace-storage-memory</artifactId>
-            <version>2.1.0</version>
+            <version>2.2.0</version>
         </dependency>
         <!-- Only needed if serializing to XML -->
         <dependency>
@@ -61,7 +61,7 @@ which a storage must pass.
 
 #### Storage in PostgreSQL
 
-From version 2.1.1, servers can share a space through PostgreSQL. Replace `semispace-storage-memory` with
+From version 2.2.0, servers can share a space through PostgreSQL. Replace `semispace-storage-memory` with
 `semispace-storage-postgresql`, run
 [postgresql.sql](semispace-storage-postgresql/src/main/resources/META-INF/semispace/postgresql.sql), and supply the
 storage:

@@ -16,9 +16,9 @@
 
 package org.semispace.take;
 
-/**
- * @see org.semispace.take.TakeUniquenessTest
- */
+/// Tuple that writers add and readers take in the concurrent uniqueness test.
+///
+/// @see TakeUniquenessTest
 public class Item {
     private String writer;
     private String value;
