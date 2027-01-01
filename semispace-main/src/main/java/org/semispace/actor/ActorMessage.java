@@ -26,12 +26,70 @@
 
 package org.semispace.actor;
 
+import java.util.UUID;
 
+/**
+ * What an actor sends to another. Sent either to an address, or to those who want the type of payload.
+ */
 public class ActorMessage {
+    private String messageId;
+    private String payloadType;
     private Long originatorId;
     private Long address;
     private Object payload;
 
+    /**
+     * To actors with a template which matches the payload.
+     */
+    static ActorMessage ofPayload(Long originatorId, Object payload) {
+        ActorMessage message = withPayloadType(payload.getClass().getName());
+        message.messageId = UUID.randomUUID().toString();
+        message.originatorId = originatorId;
+        message.payload = payload;
+        return message;
+    }
+
+    /**
+     * To one particular actor.
+     */
+    static ActorMessage toAddress(Long address, Long originatorId, Object payload) {
+        ActorMessage message = withAddress(address);
+        message.originatorId = originatorId;
+        message.payload = payload;
+        return message;
+    }
+
+    static ActorMessage withMessageId(String messageId) {
+        ActorMessage template = new ActorMessage();
+        template.messageId = messageId;
+        return template;
+    }
+
+    static ActorMessage withPayloadType(String payloadType) {
+        ActorMessage template = new ActorMessage();
+        template.payloadType = payloadType;
+        return template;
+    }
+
+    static ActorMessage withAddress(Long address) {
+        ActorMessage template = new ActorMessage();
+        template.address = address;
+        return template;
+    }
+
+    /**
+     * Identifies a message without an address, so that it is taken by one actor only. Used by the framework.
+     */
+    public String getMessageId() {
+        return messageId;
+    }
+
+    /**
+     * Class name of the payload, when the message has no address. Used by the framework.
+     */
+    public String getPayloadType() {
+        return payloadType;
+    }
 
     /**
      * The payload of this message
@@ -69,12 +127,10 @@ public class ActorMessage {
      * Use this method to figure out if the payload is of a certain type.
      */
     public boolean isOfType(Class<?> clazz) {
-        return payload.getClass().isAssignableFrom(clazz);
+        return clazz.isInstance(payload);
     }
 
     public void setAddress(Long whichActorToSendTo) {
         address = whichActorToSendTo;
     }
-
-
 }

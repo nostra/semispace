@@ -39,6 +39,7 @@ import org.semispace.admin.SemiSpaceAdminInterface;
 import org.semispace.event.SemiAvailabilityEvent;
 import org.semispace.event.SemiEvent;
 import org.semispace.exception.SemiSpaceUsageException;
+import org.semispace.internal.SpaceKey;
 import org.semispace.spi.StoredEntry;
 
 import java.time.Clock;

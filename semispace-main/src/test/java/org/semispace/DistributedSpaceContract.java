@@ -25,6 +25,8 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.semispace.actor.ActorHub;
+import org.semispace.actor.CollectingActor;
 import org.semispace.event.SemiAvailabilityEvent;
 import org.semispace.event.SemiEvent;
 import org.semispace.event.SemiExpirationEvent;
@@ -43,6 +45,8 @@ abstract class DistributedSpaceContract {
     private static final long LONG_MS = 60_000;
 
     private static final long SHORT_MS = 500;
+
+    private static final int MESSAGES = 100;
 
     private SpaceStorage storageThere;
 
@@ -155,6 +159,25 @@ abstract class DistributedSpaceContract {
 
             assertEquals(quantity(), takenHere.get() + takenThere.get());
         }
+    }
+
+    @Test
+    void eachActorMessageIsTakenInOneOfTheHubs() {
+        var hubHere = new ActorHub(here);
+        var hubThere = new ActorHub(there);
+        var takers = List.of(CollectingActor.taking(hubHere, new FieldHolder()), CollectingActor.taking(hubThere, new FieldHolder()));
+        var expected = IntStream.range(0, MESSAGES).mapToObj(number -> {
+            var sender = CollectingActor.sending(hubHere);
+            sender.send(CollectingActor.holderOf("" + number));
+            return new CollectingActor.Received("" + number, sender.getActorId());
+        }).collect(Collectors.toSet());
+
+        Supplier<List<CollectingActor.Received>> received = () -> takers.stream().flatMap(taker -> taker.received().stream()).toList();
+        Await.until("messages", () -> received.get().size() >= MESSAGES);
+
+        assertEquals(expected, Set.copyOf(received.get()));
+        assertEquals(MESSAGES, received.get().size());
+        assertEquals(MESSAGES, here.numberOfTake() + there.numberOfTake());
     }
 
     @Test

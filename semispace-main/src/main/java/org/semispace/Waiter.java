@@ -20,6 +20,7 @@ package org.semispace;
 
 import module java.base;
 
+import org.semispace.internal.SpaceKey;
 import org.semispace.spi.StorageEvent;
 
 import static org.semispace.spi.StorageEvent.Kind.AVAILABLE;

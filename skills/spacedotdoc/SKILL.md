@@ -53,17 +53,18 @@ So a field which is set in a template, but is not visible, does not restrict any
 
 ### Actors
 
-Subclasses of `org.semispace.actor.Actor` use the space without calling it directly:
+Subclasses of `org.semispace.actor.Actor` use the space through an `ActorHub`. The only entry type is `ActorMessage`. Draw
+it as one circle for each payload type, named after the payload, and leave out the hub:
 
-| In the actor             | Draw                                                                                   |
-|--------------------------|----------------------------------------------------------------------------------------|
-| `getTakeTemplates()`     | `notify` and `take` for each template                                                  |
-| `getReadTemplates()`     | `notify` and `read` for each template                                                  |
-| `send(payload)`          | `write` of the payload type                                                            |
-| `send(actorId, payload)` | `write` of `ActorMessage`, with the payload type as edge label: `write Pong`           |
-| `receive(message)`       | `notify` and `take` of `ActorMessage`, if some actor uses `send(actorId, …)`. Matched on `address` |
+| In the actor             | Draw                                                        |
+|--------------------------|-------------------------------------------------------------|
+| `getTakeTemplates()`     | `notify` and `take` for each template                       |
+| `getReadTemplates()`     | `notify` and `read` for each template                       |
+| `send(payload)`          | `write` of the payload type                                 |
+| `send(actorId, payload)` | `write` of the payload type, with the label `write to actor` |
+| `receive(message)`       | `notify` and `take own` of payloads sent to the actor with `send(actorId, …)` |
 
-`ActorManifest` is internal bookkeeping. Leave it out.
+Before version 2.2.0, actors are registered with `register(space)`. Draw them in the same way, and leave out `ActorManifest`.
 
 ## Draw
 

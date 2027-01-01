@@ -23,6 +23,7 @@
 package org.semispace;
 
 import org.semispace.event.SemiEvent;
+import org.semispace.internal.SpaceKey;
 
 /**
  * Holds a reference to the listener, including how long it shall live.

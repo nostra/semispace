@@ -26,6 +26,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import org.junit.jupiter.api.Test;
 import org.semispace.SemiSpace;
+import org.semispace.actor.ActorHub;
 
 /// Fires alerts in rapid succession, and verifies that every subscriber gets each of them once.
 public class FanoutActorTest {
@@ -41,17 +42,17 @@ public class FanoutActorTest {
 
     @Test
     public void eachActorReceivesEachAlertExactlyOnce() throws InterruptedException {
-        var space = SemiSpace.retrieveSpace();
+        var hub = new ActorHub(SemiSpace.retrieveSpace());
         var subscriptions = new CountDownLatch(LISTENER_COUNT);
         var deliveries = new CountDownLatch(LISTENER_COUNT * KINDS.size());
-        var sender = new FanoutTestSender(subscriptions);
-        var listeners = Stream.generate(() -> new FanoutTestListener(deliveries))
+        var sender = new FanoutTestSender(hub, subscriptions);
+        var listeners = Stream.generate(() -> new FanoutTestListener(hub, deliveries))
             .limit(LISTENER_COUNT)
             .toList();
 
         try {
-            sender.register(space);
-            listeners.forEach(listener -> listener.register(space));
+            sender.register();
+            listeners.forEach(FanoutTestListener::register);
             listeners.forEach(FanoutTestListener::subscribe);
             assertCompletes(subscriptions, "subscriptions");
 

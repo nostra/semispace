@@ -16,7 +16,7 @@
  * limitations under the License.
  */
 
-package org.semispace;
+package org.semispace.internal;
 
 import module java.base;
 
@@ -29,7 +29,7 @@ import static java.util.Objects.requireNonNull;
 ///
 /// @param group      Class name of the object
 /// @param properties Public fields and getters which are not null, with their values as text
-record SpaceKey(String group, Map<String, String> properties) {
+public record SpaceKey(String group, Map<String, String> properties) {
 
     private static final Logger log = LoggerFactory.getLogger(SpaceKey.class);
 
@@ -41,12 +41,12 @@ record SpaceKey(String group, Map<String, String> properties) {
         }
     };
 
-    SpaceKey {
+    public SpaceKey {
         requireNonNull(group, "group");
         properties = Map.copyOf(requireNonNull(properties, "properties"));
     }
 
-    static SpaceKey of(Object object) {
+    public static SpaceKey of(Object object) {
         var properties = new HashMap<String, String>();
         addFields(object, properties);
         addGetters(object, properties);
@@ -54,7 +54,7 @@ record SpaceKey(String group, Map<String, String> properties) {
     }
 
     /// @return true if the element is in the same group, and has all the properties with the same values
-    boolean matches(String elementGroup, Map<String, String> elementProperties) {
+    public boolean matches(String elementGroup, Map<String, String> elementProperties) {
         return group.equals(elementGroup) && elementProperties.entrySet().containsAll(properties.entrySet());
     }
 

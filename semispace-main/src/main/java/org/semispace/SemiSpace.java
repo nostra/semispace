@@ -36,6 +36,7 @@ import org.semispace.event.SemiTakenEvent;
 import org.semispace.exception.SemiSpaceInternalException;
 import org.semispace.exception.SemiSpaceObjectException;
 import org.semispace.exception.SemiSpaceUsageException;
+import org.semispace.internal.SpaceKey;
 import org.semispace.spi.SemiSpaceSerializer;
 import org.semispace.spi.SerializedObject;
 import org.semispace.spi.SpaceStorage;

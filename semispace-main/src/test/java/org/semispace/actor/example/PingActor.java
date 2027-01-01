@@ -26,8 +26,8 @@
 
 package org.semispace.actor.example;
 
-import org.semispace.SemiSpaceInterface;
 import org.semispace.actor.Actor;
+import org.semispace.actor.ActorHub;
 import org.semispace.actor.ActorMessage;
 
 import java.util.concurrent.atomic.AtomicInteger;
@@ -41,9 +41,10 @@ public class PingActor extends Actor {
         return numberOfPings.get();
     }
 
-    public PingActor(int numberOfPings, SemiSpaceInterface space) {
+    public PingActor(int numberOfPings, ActorHub hub) {
+        super(hub);
         this.numberOfPings = new AtomicInteger(numberOfPings);
-        register(space);
+        register();
     }
 
     public void fireItUp() {

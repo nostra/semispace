@@ -82,6 +82,15 @@ See [what to be aware of](semispace-storage-postgresql/src/site/apt/index.apt).
 * `SemiSpace.readHolderById` is replaced by `findById`, and `findAllHolderIds` is removed.
 * `SemiSpaceAdmin` no longer elects a master among several spaces, and does not take a serializer.
 
+### Actors
+
+Actors send messages to each other through the space. Each server has a hub for its actors:
+
+```java
+ActorHub hub = new ActorHub(space);
+new MyActor(hub).register();
+```
+
 ### Allowing your own classes as actor payload
 
 Serialized data names the classes to create when it is read. For security reasons, the payload of an actor message (and
