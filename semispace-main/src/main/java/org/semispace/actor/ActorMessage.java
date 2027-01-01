@@ -26,12 +26,19 @@
 
 package org.semispace.actor;
 
+import org.jspecify.annotations.NullUnmarked;
+import org.jspecify.annotations.Nullable;
+
 import java.util.UUID;
 
 /**
  * What an actor sends to another. Sent either to an address, or to those who want the type of payload.
  * <p>
  * The space only searches what has a getter. The payload has none, as it can be large.
+ * <p>
+ * A message from an actor always has an originatorId and a payload. They are only null in the templates which
+ * {@link ActorHub} searches with. Therefore the record is {@link NullUnmarked}, so that those who receive a message are
+ * not warned about them.
  *
  * @param messageId    Identifies a message without an address, so that it is taken by one actor only
  * @param payloadType  Class name of the payload, when the message has no address
@@ -39,7 +46,14 @@ import java.util.UUID;
  * @param originatorId Sender of the message, which is who to reply to
  * @param payload      What is sent
  */
-public record ActorMessage(String messageId, String payloadType, Long address, Long originatorId, Object payload) {
+@NullUnmarked
+public record ActorMessage(
+    @Nullable String messageId,
+    @Nullable String payloadType,
+    @Nullable Long address,
+    Long originatorId,
+    Object payload
+) {
 
     /**
      * To actors with a template which matches the payload.
@@ -70,7 +84,7 @@ public record ActorMessage(String messageId, String payloadType, Long address, L
     /**
      * Makes it searchable.
      */
-    public String getMessageId() {
+    public @Nullable String getMessageId() {
         return messageId;
     }
 
@@ -78,14 +92,14 @@ public record ActorMessage(String messageId, String payloadType, Long address, L
      * Makes it searchable.
      */
     @SuppressWarnings("unused")
-    public String getPayloadType() {
+    public @Nullable String getPayloadType() {
         return payloadType;
     }
 
     /**
      * Makes it searchable.
      */
-    public Long getAddress() {
+    public @Nullable Long getAddress() {
         return address;
     }
 

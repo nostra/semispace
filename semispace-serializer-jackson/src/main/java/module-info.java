@@ -25,6 +25,7 @@ module org.semispace.serializer.jackson {
     requires tools.jackson.core;
     requires transitive tools.jackson.databind;
     requires static tools.jackson.dataformat.xml;
+    requires static org.jspecify;
 
     exports org.semispace.serializer.jackson;
 

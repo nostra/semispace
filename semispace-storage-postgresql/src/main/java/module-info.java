@@ -23,6 +23,7 @@ module org.semispace.storage.postgresql {
     requires org.postgresql.jdbc;
     requires org.slf4j;
     requires tools.jackson.databind;
+    requires static org.jspecify;
 
     exports org.semispace.storage.postgresql;
 }

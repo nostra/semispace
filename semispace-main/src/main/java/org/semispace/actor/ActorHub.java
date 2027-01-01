@@ -85,7 +85,7 @@ public final class ActorHub {
             member.payloadTypes()
                 .distinct()
                 .filter(type -> !wanted.contains(type))
-                .forEach(type -> payloadTypes.remove(type).cancel());
+                .forEach(type -> Optional.ofNullable(payloadTypes.remove(type)).ifPresent(SemiLease::cancel));
         }
     }
 
@@ -115,7 +115,7 @@ public final class ActorHub {
             var takers = actorsWith(Member::takes, payload);
             if (!takers.isEmpty()) {
                 // Only one hub succeeds, as the message id is unique
-                take(ActorMessage.withMessageId(message.getMessageId()))
+                take(ActorMessage.withMessageId(requireNonNull(message.getMessageId(), "messageId")))
                     .ifPresent(taken -> deliver(takers.get(random.nextInt(takers.size())), taken));
             }
         });

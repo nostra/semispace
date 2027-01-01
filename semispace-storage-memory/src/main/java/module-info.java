@@ -22,6 +22,7 @@ import org.semispace.storage.memory.MemoryStorage;
 /// Keeps the entries of a space in memory.
 module org.semispace.storage.memory {
     requires transitive org.semispace.spi;
+    requires static org.jspecify;
 
     exports org.semispace.storage.memory;
 

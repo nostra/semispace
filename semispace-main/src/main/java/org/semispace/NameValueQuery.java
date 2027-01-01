@@ -23,7 +23,9 @@
  */
 package org.semispace;
 
+import org.jspecify.annotations.Nullable;
+
 public class NameValueQuery {
-    public String name;
-    public String value;
+    public @Nullable String name;
+    public @Nullable String value;
 }

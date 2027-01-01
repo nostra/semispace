@@ -26,6 +26,7 @@
 
 package org.semispace;
 
+import org.jspecify.annotations.Nullable;
 import org.semispace.admin.SemiSpaceAdmin;
 import org.semispace.admin.SemiSpaceAdminInterface;
 import org.semispace.event.SemiAvailabilityEvent;
@@ -64,6 +65,7 @@ import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.function.Function;
 import java.util.function.Supplier;
 
 /**
@@ -81,7 +83,7 @@ public class SemiSpace implements SemiSpaceInterface {
      * How often a waiting read or take searches without being told to, in case an event was lost.
      */
     private static final long FALLBACK_SEARCH_MS = 2000;
-    private static SemiSpace instance = null;
+    private static @Nullable SemiSpace instance = null;
     private final AtomicLong listenerId = new AtomicLong();
     private final SemiSpaceStatistics statistics;
     private final SpaceStorage storage;
@@ -92,27 +94,34 @@ public class SemiSpace implements SemiSpaceInterface {
 
 
     private SemiSpace(SemiSpaceSerializer serializer, SpaceStorage storage) {
-        this(serializer, null, storage);
-        setAdmin(new SemiSpaceAdmin(this));
+        this(serializer, SemiSpaceAdmin::new, storage);
     }
 
     /**
      * For the benefit of tests, which need spaces that are separate from the regular one.
      *
-     * @param admin   Must have been initialized
+     * @param admin   Must have been initialized.
      * @param storage Spaces with the same storage act as one distributed space, where listeners are notified of what
      *                happens in all of them.
      */
     SemiSpace(SemiSpaceSerializer serializer, SemiSpaceAdminInterface admin, SpaceStorage storage) {
+        this(serializer, _ -> admin, storage);
+    }
+
+    /**
+     * @param adminOf Creates the admin of this space
+     */
+    private SemiSpace(SemiSpaceSerializer serializer, Function<SemiSpace, SemiSpaceAdminInterface> adminOf, SpaceStorage storage) {
         this.storage = Objects.requireNonNull(storage, "Storage cannot be null");
         listeners = new ConcurrentHashMap<>();
         statistics = new SemiSpaceStatistics();
         this.serializer = Objects.requireNonNull(serializer, "Serializer cannot be null");
-        this.admin = admin;
         if (!storage.supports(serializer.mediaType())) {
             throw new SemiSpaceUsageException(storage.getClass().getSimpleName() + " does not support " + serializer.mediaType() +
                     ", which is what " + serializer.getClass().getSimpleName() + " creates.");
         }
+        // Before subscribing, as an event may arrive at once
+        this.admin = Objects.requireNonNull(adminOf.apply(this), "Admin cannot be null");
         storage.subscribe(this::receiveEvent);
     }
 
@@ -287,7 +296,7 @@ public class SemiSpace implements SemiSpaceInterface {
             }
             throw new SemiSpaceObjectException(error, exception);
         }
-        return write.getLease();
+        return Objects.requireNonNull(write.getLease(), "lease");
     }
 
     private SemiLease writeInternally(Object entry, long durationMs) {
@@ -322,7 +331,7 @@ public class SemiSpace implements SemiSpaceInterface {
     }
 
     @Override
-    public <T> T read(T tmpl, long timeoutMs) {
+    public <T> @Nullable T read(T tmpl, long timeoutMs) {
         Objects.requireNonNull(tmpl, "Template cannot be null");
         SerializedObject found = findOrWaitLeaseForTemplate(SpaceKey.of(tmpl), timeoutMs, false);
         return deserialize(found, tmpl);
@@ -332,7 +341,7 @@ public class SemiSpace implements SemiSpaceInterface {
      * @param tmpl An element only matches a template of its own class, which therefore is the class of the result
      */
     @SuppressWarnings("unchecked")
-    private <T> T deserialize(SerializedObject found, T tmpl) {
+    private <T> @Nullable T deserialize(@Nullable SerializedObject found, T tmpl) {
         return found == null ? null : serializer.deserialize(found, (Class<T>) tmpl.getClass());
     }
 
@@ -341,7 +350,7 @@ public class SemiSpace implements SemiSpaceInterface {
      * @param isToTakeTheLease true if the element shall be marked as taken.
      * @return Serialized version of data, if found, or null
      */
-    private SerializedObject findOrWaitLeaseForTemplate(SpaceKey spaceKey, long timeoutMs, boolean isToTakeTheLease) {
+    private @Nullable SerializedObject findOrWaitLeaseForTemplate(SpaceKey spaceKey, long timeoutMs, boolean isToTakeTheLease) {
         // Not measured with the clock used for leases, as that may be adjusted while waiting
         final long start = System.nanoTime();
         final Waiter waiter = new Waiter(spaceKey);
@@ -375,7 +384,7 @@ public class SemiSpace implements SemiSpaceInterface {
     }
 
     @Override
-    public <T> T readIfExists(T tmpl) {
+    public <T> @Nullable T readIfExists(T tmpl) {
         Objects.requireNonNull(tmpl, "Template cannot be null");
         return read(tmpl, 0);
     }
@@ -383,7 +392,7 @@ public class SemiSpace implements SemiSpaceInterface {
     /**
      * @return Serialized version of found object
      */
-    private SerializedObject findLeaseForTemplate(SpaceKey spaceKey, boolean isToTakeTheLease) {
+    private @Nullable SerializedObject findLeaseForTemplate(SpaceKey spaceKey, boolean isToTakeTheLease) {
         Optional<StoredEntry> found;
         if (isToTakeTheLease) {
             found = storage.take(spaceKey.group(), spaceKey.properties());
@@ -404,14 +413,14 @@ public class SemiSpace implements SemiSpaceInterface {
     }
 
     @Override
-    public <T> T take(T tmpl, long timeoutMs) {
+    public <T> @Nullable T take(T tmpl, long timeoutMs) {
         Objects.requireNonNull(tmpl, "Template cannot be null");
         SerializedObject found = findOrWaitLeaseForTemplate(SpaceKey.of(tmpl), timeoutMs, true);
         return deserialize(found, tmpl);
     }
 
     @Override
-    public <T> T takeIfExists(T tmpl) {
+    public <T> @Nullable T takeIfExists(T tmpl) {
         Objects.requireNonNull(tmpl, "Template cannot be null");
         return take(tmpl, 0);
     }
@@ -587,20 +596,20 @@ public class SemiSpace implements SemiSpaceInterface {
 
         private long durationMs;
 
-        private Exception exception;
+        private @Nullable Exception exception;
 
-        private SemiLease lease;
+        private @Nullable SemiLease lease;
 
         protected WrappedInternalWriter(Object entry, long durationMs) {
             this.entry = entry;
             this.durationMs = durationMs;
         }
 
-        public Exception getException() {
+        public @Nullable Exception getException() {
             return this.exception;
         }
 
-        public SemiLease getLease() {
+        public @Nullable SemiLease getLease() {
             return lease;
         }
 

@@ -26,6 +26,7 @@
 
 package org.semispace.admin;
 
+import org.jspecify.annotations.Nullable;
 import org.semispace.SemiSpaceInterface;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -48,7 +49,7 @@ public class SemiSpaceAdmin implements SemiSpaceAdminInterface {
 
     private ExecutorService pool;
 
-    private Thread shutDownHook;
+    private @Nullable Thread shutDownHook;
 
     private PeriodicHarvest periodicHarvest;
 

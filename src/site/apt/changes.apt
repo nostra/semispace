@@ -15,6 +15,8 @@
 *----------------------------------+------------+
 | Various Actor fixes | Actors get an ActorHub in the constructor, and the lifetime of messages. Use register() without parameters, and payload() and originatorId() instead of the getters |
 *----------------------------------+------------+
+| Nullness annotations | The API has JSpecify annotations, such as for read and take, which return null when nothing is found. JSpecify is not a transitive dependency. Kotlin users may get new warnings or errors. |
+*----------------------------------+------------+
 
 2.1.0
 

@@ -20,6 +20,7 @@ package org.semispace.internal;
 
 import module java.base;
 
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -92,7 +93,7 @@ public record SpaceKey(String group, Map<String, String> properties) {
         return name.substring(3, 4).toLowerCase() + name.substring(4);
     }
 
-    private static void addValue(String name, Object value, Map<String, String> properties) {
+    private static void addValue(String name, @Nullable Object value, Map<String, String> properties) {
         if (value != null) {
             properties.put(name, "" + value);
         }

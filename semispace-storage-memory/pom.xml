@@ -45,6 +45,12 @@
         </dependency>
 
         <dependency>
+            <groupId>org.jspecify</groupId>
+            <artifactId>jspecify</artifactId>
+            <scope>provided</scope>
+        </dependency>
+
+        <dependency>
             <groupId>org.semispace</groupId>
             <artifactId>semispace-storage-tests</artifactId>
             <version>${project.version}</version>
