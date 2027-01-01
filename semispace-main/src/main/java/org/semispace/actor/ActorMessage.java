@@ -30,97 +30,63 @@ import java.util.UUID;
 
 /**
  * What an actor sends to another. Sent either to an address, or to those who want the type of payload.
+ * <p>
+ * The space only searches what has a getter. The payload has none, as it can be large.
+ *
+ * @param messageId    Identifies a message without an address, so that it is taken by one actor only
+ * @param payloadType  Class name of the payload, when the message has no address
+ * @param address      The actor which shall have the message, if it is sent to one in particular
+ * @param originatorId Sender of the message, which is who to reply to
+ * @param payload      What is sent
  */
-public class ActorMessage {
-    private String messageId;
-    private String payloadType;
-    private Long originatorId;
-    private Long address;
-    private Object payload;
+public record ActorMessage(String messageId, String payloadType, Long address, Long originatorId, Object payload) {
 
     /**
      * To actors with a template which matches the payload.
      */
     static ActorMessage ofPayload(Long originatorId, Object payload) {
-        ActorMessage message = withPayloadType(payload.getClass().getName());
-        message.messageId = UUID.randomUUID().toString();
-        message.originatorId = originatorId;
-        message.payload = payload;
-        return message;
+        return new ActorMessage(UUID.randomUUID().toString(), payload.getClass().getName(), null, originatorId, payload);
     }
 
     /**
      * To one particular actor.
      */
     static ActorMessage toAddress(Long address, Long originatorId, Object payload) {
-        ActorMessage message = withAddress(address);
-        message.originatorId = originatorId;
-        message.payload = payload;
-        return message;
+        return new ActorMessage(null, null, address, originatorId, payload);
     }
 
     static ActorMessage withMessageId(String messageId) {
-        ActorMessage template = new ActorMessage();
-        template.messageId = messageId;
-        return template;
+        return new ActorMessage(messageId, null, null, null, null);
     }
 
     static ActorMessage withPayloadType(String payloadType) {
-        ActorMessage template = new ActorMessage();
-        template.payloadType = payloadType;
-        return template;
+        return new ActorMessage(null, payloadType, null, null, null);
     }
 
     static ActorMessage withAddress(Long address) {
-        ActorMessage template = new ActorMessage();
-        template.address = address;
-        return template;
+        return new ActorMessage(null, null, address, null, null);
     }
 
     /**
-     * Identifies a message without an address, so that it is taken by one actor only. Used by the framework.
+     * Makes it searchable.
      */
     public String getMessageId() {
         return messageId;
     }
 
     /**
-     * Class name of the payload, when the message has no address. Used by the framework.
+     * Makes it searchable.
      */
+    @SuppressWarnings("unused")
     public String getPayloadType() {
         return payloadType;
     }
 
     /**
-     * The payload of this message
-     */
-    public Object getPayload() {
-        return payload;
-    }
-
-    public void setPayload(Object payload) {
-        this.payload = payload;
-    }
-
-    /**
-     * The destination actor for the message. Should <b>not</b> be used
-     * for purposes outside the framework. This method is public in
-     * order to get the space to pick it up.
+     * Makes it searchable.
      */
     public Long getAddress() {
         return address;
-    }
-
-    /**
-     * Sender of the message. This is the value you would use
-     * to reply to when using the space.
-     */
-    public Long getOriginatorId() {
-        return originatorId;
-    }
-
-    public void setOriginatorId(Long originatorId) {
-        this.originatorId = originatorId;
     }
 
     /**
@@ -128,9 +94,5 @@ public class ActorMessage {
      */
     public boolean isOfType(Class<?> clazz) {
         return clazz.isInstance(payload);
-    }
-
-    public void setAddress(Long whichActorToSendTo) {
-        address = whichActorToSendTo;
     }
 }

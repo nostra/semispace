@@ -50,10 +50,10 @@ public class FanoutTestSender extends Actor {
 
     @Override
     public void receive(ActorMessage msg) {
-        if (!(msg.getPayload() instanceof FanoutTestSubscribe)) {
-            throw new IllegalArgumentException("Expected a subscription, but got " + msg.getPayload());
+        if (!(msg.payload() instanceof FanoutTestSubscribe)) {
+            throw new IllegalArgumentException("Expected a subscription, but got " + msg.payload());
         }
-        subscribers.add(msg.getOriginatorId());
+        subscribers.add(msg.originatorId());
         subscriptions.countDown();
     }
 }

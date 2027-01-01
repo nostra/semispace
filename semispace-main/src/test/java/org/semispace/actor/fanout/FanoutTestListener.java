@@ -46,8 +46,8 @@ public class FanoutTestListener extends Actor {
 
     @Override
     public void receive(ActorMessage msg) {
-        if (!(msg.getPayload() instanceof FanoutTestAlert alert)) {
-            throw new IllegalArgumentException("Expected an alert, but got " + msg.getPayload());
+        if (!(msg.payload() instanceof FanoutTestAlert alert)) {
+            throw new IllegalArgumentException("Expected an alert, but got " + msg.payload());
         }
         received.add(alert);
         deliveries.countDown();

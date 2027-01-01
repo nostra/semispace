@@ -90,7 +90,7 @@ public final class ActorHub {
     }
 
     void send(ActorMessage message, long durationMs) {
-        if (!members.containsKey(message.getOriginatorId())) {
+        if (!members.containsKey(message.originatorId())) {
             throw new SemiSpaceUsageException("The actor must be registered before it can send");
         }
         space.write(message, durationMs);
@@ -109,7 +109,7 @@ public final class ActorHub {
     private void receiveByPayload(SemiAvailabilityEvent event) {
         space.findById(event.getId()).ifPresent(entry -> {
             var message = open(entry);
-            var payload = SpaceKey.of(message.getPayload());
+            var payload = SpaceKey.of(message.payload());
             actorsWith(Member::reads, payload).forEach(actor -> deliver(actor, open(entry)));
 
             var takers = actorsWith(Member::takes, payload);

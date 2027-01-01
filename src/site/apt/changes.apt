@@ -13,7 +13,7 @@
 *----------------------------------+------------+
 | SemiSpace.notify with a map | Removed. Use notify with a template |
 *----------------------------------+------------+
-| Various Actor fixes | Actors get an ActorHub in the constructor, and the lifetime of messages. Use register() without parameters |
+| Various Actor fixes | Actors get an ActorHub in the constructor, and the lifetime of messages. Use register() without parameters, and payload() and originatorId() instead of the getters |
 *----------------------------------+------------+
 
 2.1.0

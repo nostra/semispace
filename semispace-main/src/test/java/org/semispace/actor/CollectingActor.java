@@ -69,7 +69,7 @@ public final class CollectingActor extends Actor {
 
     @Override
     public void receive(ActorMessage msg) {
-        received.add(new Received(((FieldHolder) msg.getPayload()).getFieldA(), msg.getOriginatorId()));
+        received.add(new Received(((FieldHolder) msg.payload()).getFieldA(), msg.originatorId()));
     }
 
     /// In no particular order. A list, in order to reveal duplicates.

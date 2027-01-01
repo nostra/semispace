@@ -46,24 +46,18 @@ class JacksonSerializerTest {
 
     @Test
     void serializeAndDeserialize() {
-        ActorMessage msg = new ActorMessage();
-        msg.setOriginatorId(1L);
-        msg.setAddress(2L);
-        msg.setPayload(new Pong());
+        ActorMessage msg = new ActorMessage(null, null, 2L, 1L, new Pong());
         ActorMessage read = jackson.deserialize(jackson.serialize(msg), ActorMessage.class);
-        assertEquals(1L, read.getOriginatorId());
+        assertEquals(1L, read.originatorId());
         assertEquals(2L, read.getAddress());
-        assertInstanceOf(Pong.class, read.getPayload());
+        assertInstanceOf(Pong.class, read.payload());
     }
 
     @Test
     void actorMessage() {
-        ActorMessage msg = new ActorMessage();
-        msg.setOriginatorId(1L);
-        msg.setAddress(2L);
-        msg.setPayload(new Pong());
+        ActorMessage msg = new ActorMessage(null, null, 2L, 1L, new Pong());
         assertEquals(new SerializedObject("org.semispace.actor.ActorMessage", """
-                {"address":2,"messageId":null,"originatorId":1,"payload":["org.semispace.actor.example.Pong",{}],"payloadType":null}"""),
+                {"messageId":null,"payloadType":null,"address":2,"originatorId":1,"payload":["org.semispace.actor.example.Pong",{}]}"""),
                 jackson.serialize(msg));
     }
 
@@ -93,11 +87,8 @@ class JacksonSerializerTest {
         pl.add(ping);
         assertEquals("[[\"org.semispace.actor.example.Pong\",{}],[\"org.semispace.actor.example.Ping\",{}]]", MAPPER.writeValueAsString(pl));
 
-        ActorMessage msg = new ActorMessage();
-        msg.setOriginatorId(1L);
-        msg.setAddress(2L);
-        msg.setPayload(new Pong());
+        ActorMessage msg = new ActorMessage(null, null, 2L, 1L, new Pong());
         var str = MAPPER.writeValueAsString(msg);
-        assertEquals("{\"address\":2,\"messageId\":null,\"originatorId\":1,\"payload\":[\"org.semispace.actor.example.Pong\",{}],\"payloadType\":null}", str);
+        assertEquals("{\"messageId\":null,\"payloadType\":null,\"address\":2,\"originatorId\":1,\"payload\":[\"org.semispace.actor.example.Pong\",{}]}", str);
     }
 }

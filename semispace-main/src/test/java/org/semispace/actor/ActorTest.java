@@ -64,11 +64,8 @@ public class ActorTest {
      */
     @Test
     public void testGiveAndTake() {
-        ActorMessage template = new ActorMessage();
-        template.setAddress(Long.valueOf(8));
-        //template.setOriginatorId(Long.valueOf(111118));
-        ActorMessage msg = new ActorMessage();
-        msg.setAddress(Long.valueOf(7));
+        ActorMessage template = ActorMessage.withAddress(8L);
+        ActorMessage msg = ActorMessage.withAddress(7L);
 
         assertNull(space.takeIfExists(msg));
         assertNull(space.takeIfExists(template));

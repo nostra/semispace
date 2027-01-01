@@ -27,6 +27,7 @@ import org.semispace.FieldHolder;
 import org.semispace.SemiSpace;
 import org.semispace.actor.CollectingActor.Received;
 import org.semispace.exception.SemiSpaceUsageException;
+import org.semispace.internal.SpaceKey;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -82,7 +83,7 @@ class ActorHubTest {
         assertReceives(Set.of(a), takesA);
         assertReceives(Set.of(b), takesB);
         var remaining = ActorMessage.withPayloadType(FieldHolder.class.getName());
-        assertEquals("C", ((FieldHolder) space.takeIfExists(remaining).getPayload()).getFieldA(), "Nobody wants it");
+        assertEquals("C", ((FieldHolder) space.takeIfExists(remaining).payload()).getFieldA(), "Nobody wants it");
     }
 
     @Test
@@ -128,6 +129,13 @@ class ActorHubTest {
         assertTrue(message.isOfType(Integer.class));
         assertTrue(message.isOfType(Number.class));
         assertFalse(message.isOfType(Long.class));
+    }
+
+    @Test
+    void onlyWhatTheHubSearchesForIsSearchable() {
+        var message = ActorMessage.ofPayload(1L, holderOf("A"));
+
+        assertEquals(Set.of("messageId", "payloadType"), SpaceKey.of(message).properties().keySet());
     }
 
     @Test
