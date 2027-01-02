@@ -15,17 +15,19 @@
 
 package org.semispace.exception;
 
+import org.jspecify.annotations.Nullable;
+
 /**
  * Internal logical error. This exception should not be thrown as a
  * part of the normal operation of SemiSpace.
  */
 public class SemiSpaceInternalException extends SemiSpaceException {
     public SemiSpaceInternalException(String message) {
-<span class="nc" id="L24">        super(message);</span>
-<span class="nc" id="L25">    }</span>
+<span class="nc" id="L26">        super(message);</span>
+<span class="nc" id="L27">    }</span>
 
-    public SemiSpaceInternalException(String message, Throwable cause) {
-<span class="nc" id="L28">        super(message, cause);</span>
-<span class="nc" id="L29">    }</span>
+    public SemiSpaceInternalException(String message, @Nullable Throwable cause) {
+<span class="nc" id="L30">        super(message, cause);</span>
+<span class="nc" id="L31">    }</span>
 }
 </pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.16.202610240946</span></div></body></html>

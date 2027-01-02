@@ -13,3 +13,6 @@ org.semispace.spi
 module:org.semispace.storage.memory
 org.semispace
 org.semispace.storage.memory
+module:org.semispace.storage.postgresql
+org.semispace
+org.semispace.storage.postgresql

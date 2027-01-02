@@ -15,16 +15,18 @@
 
 package org.semispace.exception;
 
+import org.jspecify.annotations.Nullable;
+
 /**
  * Exception thrown by SemiSpace
  */
 public class SemiSpaceException extends RuntimeException {
     public SemiSpaceException(String message) {
-<span class="nc" id="L23">        super(message);</span>
-<span class="nc" id="L24">    }</span>
+<span class="nc" id="L25">        super(message);</span>
+<span class="nc" id="L26">    }</span>
 
-    public SemiSpaceException(String message, Throwable cause) {
-<span class="nc" id="L27">        super(message, cause);</span>
-<span class="nc" id="L28">    }</span>
+    public SemiSpaceException(String message, @Nullable Throwable cause) {
+<span class="nc" id="L29">        super(message, cause);</span>
+<span class="nc" id="L30">    }</span>
 }
 </pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.16.202610240946</span></div></body></html>

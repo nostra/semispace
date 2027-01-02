@@ -15,17 +15,19 @@
 
 package org.semispace.exception;
 
+import org.jspecify.annotations.Nullable;
+
 /**
  * Something is wrong with the object which was tried written or read from
  * the space. Probably different versions or conflicting XML libraries.
  */
 public class SemiSpaceObjectException extends SemiSpaceException {
-    public SemiSpaceObjectException(String message, Throwable cause) {
-<span class="nc" id="L24">        super(message, cause);</span>
-<span class="nc" id="L25">    }</span>
+    public SemiSpaceObjectException(String message, @Nullable Throwable cause) {
+<span class="nc" id="L26">        super(message, cause);</span>
+<span class="nc" id="L27">    }</span>
 
     public SemiSpaceObjectException(String message) {
-<span class="nc" id="L28">        super(message);</span>
-<span class="nc" id="L29">    }</span>
+<span class="nc" id="L30">        super(message);</span>
+<span class="nc" id="L31">    }</span>
 }
 </pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.16.202610240946</span></div></body></html>

@@ -1,1 +1,1 @@
-moduleSearchIndex = [{"l":"org.semispace"},{"l":"org.semispace.serializer.jackson"},{"l":"org.semispace.spi"},{"l":"org.semispace.storage.memory"}];updateSearchResults();
+moduleSearchIndex = [{"l":"org.semispace"},{"l":"org.semispace.serializer.jackson"},{"l":"org.semispace.spi"},{"l":"org.semispace.storage.memory"},{"l":"org.semispace.storage.postgresql"}];updateSearchResults();
